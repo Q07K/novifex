@@ -69,7 +69,7 @@ tags: [사용자, 조사]
 
 - 폐쇄망 Windows 10에서 vLLM에 연결했을 때 ([OpenCode 7486](https://github.com/anomalyco/opencode/issues/7486))
 - 사내에 배포한 모델에서 Windows는 안 되고 Linux는 됨 ([OpenCode 11091](https://github.com/anomalyco/opencode/issues/11091))
-- 서버 쪽 원인도 있음. 같은 요청 100번 가운데 9번이 글자로 샘 ([llama.cpp 30118](https://github.com/ggml-org/llama.cpp/issues/30118))
+- 서버 쪽 원인도 있음. 코딩 앱 없이 서버에 직접 보낸 요청 100번 가운데 9번이 글자로 샘. 코딩 작업은 아니었음 ([llama.cpp 30118](https://github.com/ggml-org/llama.cpp/issues/30118))
 
 **3. 창이 작으면 긴 작업을 끝내지 못함**
 
@@ -86,9 +86,9 @@ tags: [사용자, 조사]
 
 ### 반대 근거
 
-- 직장에서 로컬 모델만 쓰게 된 개발자가 구현과 디버깅에는 거의 쓸모없다고 함 ([글](https://news.ycombinator.com/item?id=48546844)). 자체 서버인지는 글에 없음. 같은 글타래에 코딩의 90%쯤을 로컬 모델로 한다는 사람도 있음. 앱이 좋아져도 모델 성능이 막을 수 있다는 점은 남음
+- 직장에서 Qwen 3.6 27B를 쓰게 된 개발자가 구현과 디버깅에는 거의 쓸모없다고 함 ([글](https://news.ycombinator.com/item?id=48546844)). 자체 서버인지는 글에 없음. 같은 글타래에 코딩의 90%쯤을 로컬 모델로 한다는 사람도 있음. 앱이 좋아져도 모델 성능이 막을 수 있다는 점은 남음
 - 2026년 설문에서 업무에 쓴 모델 회사는 Anthropic 74.6%, OpenAI 74.3%. Alibaba Qwen은 10.1% ([Stack Overflow 2026](https://survey.stackoverflow.co/2026/technology/data)). 직접 운영하는 비율은 나오지 않음
-- 창이 작아도 되는 경우가 있음. 한 논문에서 Qwen 3.6 27B는 제한이 없을 때 68.6%, 32K에서 68.2%를 맞힘. 다른 모델은 53.0%에서 40.4%로 떨어짐 ([논문](https://arxiv.org/abs/2611.05306))
+- 창이 작아도 되는 경우가 있음. 한 논문에서 Qwen 3.6 27B는 제한이 없을 때 68.6%, 32K에서 68.2%를 맞힘. 다른 모델은 53.0%에서 40.4%로 떨어짐. 도구가 거의 없는 단순한 실행 환경의 결과라 데스크톱 앱에서도 같다고 볼 수 없음 ([논문](https://arxiv.org/abs/2611.05306))
 - 창을 키워도 초과 오류가 남는 앱이 있음. 창 크기보다 앱의 결함일 가능성이 큼 ([Zed 57166](https://github.com/zed-industries/zed/issues/57166))
 
 ### 이 조사로 말할 수 없는 것
