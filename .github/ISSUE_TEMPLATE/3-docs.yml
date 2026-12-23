@@ -1,0 +1,22 @@
+name: Documentation problem
+description: Something is wrong, missing or hard to follow
+labels: [documentation, needs triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English or Korean is fine. 한국어로 쓰셔도 됩니다.
+        If you already know the fix, a pull request is quicker and needs no issue.
+  - type: input
+    id: where
+    attributes:
+      label: Which page?
+      description: A link or a file name.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong or unclear?
+    validations:
+      required: true

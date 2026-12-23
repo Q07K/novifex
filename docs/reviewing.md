@@ -23,6 +23,7 @@ Formatting and personal style are not reasons to block a change.
 - Text from a model, a repository or a web page that reaches a command, a path or HTML
 - API keys and conversations: where they are stored, logged or sent
 - `.github/`, `scripts/`, `package.json`, `Cargo.toml`, both lock files, `build.rs` and `tauri.conf.json`
+- `AGENTS.md`. AI tools follow it as instructions
 
 CI does not start on an outside pull request until the maintainer approves the run. Read the files
 above first, then choose **Approve workflows to run**.
@@ -52,6 +53,9 @@ Comment on the code, not the person. Give the reason, not only the request.
 - CI is green and every conversation is resolved.
 - The title reads well as a commit subject, because it becomes one.
 - The description says how the change was checked.
+- If the title has `!`, the pull request has the `breaking` label, so the release notes show it first.
+- If the status or "Take part" text in `README.md` changed, `README.ko.md` says the same. The maintainer
+  does this when the author does not write Korean.
 
 GitHub does not let authors approve their own pull requests. While there is one maintainer, `main`
 requires a pull request and green CI but no approval. The maintainer reads their own diff against

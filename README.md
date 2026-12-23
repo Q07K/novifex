@@ -1,10 +1,12 @@
+English | [한국어](README.ko.md)
+
 # Novifex
 
 A desktop coding agent for the models you run yourself.
 
 **Status: research.** The app is an empty window that proves the Windows build works. There is
 no release yet. We are first writing down who this is for, what already exists, and whether it
-should be built at all.
+should be built at all. It runs only on Windows for now and is not ready for real work.
 
 ## Try the current build
 
@@ -37,6 +39,10 @@ If PowerShell says that running scripts is disabled, type `npm.cmd` instead of `
 The first build compiles every Rust dependency and takes a few minutes.
 
 ## Take part
+
+What helps most right now is hearing from people who run their own models. Tell us which model and
+server you use, and where today's coding tools let you down, in
+[Discussions](https://github.com/Q07K/novifex/discussions). Leave out private code and internal addresses.
 
 - [How to contribute](CONTRIBUTING.md)
 - [How it should look](design/README.md)
