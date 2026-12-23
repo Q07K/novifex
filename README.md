@@ -8,9 +8,12 @@ should be built at all.
 
 ## Try the current build
 
-Every pull request and every commit on `main` builds a Windows installer. Open the latest
-[CI run](https://github.com/Q07K/novifex/actions/workflows/ci.yml), then download
-`windows-installer` at the bottom of its page (GitHub sign-in required).
+Every commit on `main` builds a Windows installer. Open the latest
+[successful run on `main`](https://github.com/Q07K/novifex/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush+is%3Asuccess)
+and download `windows-installer` at the bottom of its page. You need to be signed in to GitHub, and
+downloads are kept for 14 days.
+
+Do not install a build from a pull request. It can contain code nobody has reviewed.
 
 The installer is not code-signed, so Windows shows a warning when you open it.
 
@@ -24,6 +27,8 @@ npm start        # open the app
 npm test         # run the tests
 npm run build    # write the installer to dist/
 ```
+
+If PowerShell says that running scripts is disabled, type `npm.cmd` instead of `npm`.
 
 ## Take part
 

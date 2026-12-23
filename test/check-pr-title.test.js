@@ -13,3 +13,10 @@ test('rejects titles that would make a poor commit subject', () => {
     assert.notEqual(titleProblem(title), null, title)
   }
 })
+
+test('only Dependabot may use a long title', () => {
+  const title = 'build(deps-dev): bump electron-builder from 26.18.0 to 26.18.1 in the npm group'
+  assert.equal(titleProblem(title, 'dependabot[bot]'), null)
+  assert.notEqual(titleProblem(title, 'someone'), null)
+  assert.notEqual(titleProblem('Bump things', 'dependabot[bot]'), null)
+})

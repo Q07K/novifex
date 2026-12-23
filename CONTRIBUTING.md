@@ -17,19 +17,23 @@ people do not do the same work.
 
 ## Set up
 
-You need Node.js 24 and Windows 10 or 11, 64-bit.
+You need Node.js 24 and Windows 10 or 11, 64-bit. [Fork the repository](https://github.com/Q07K/novifex/fork),
+then clone your fork:
 
 ```sh
-git clone https://github.com/Q07K/novifex.git
+git clone https://github.com/YOUR-NAME/novifex.git
 cd novifex
+git remote add upstream https://github.com/Q07K/novifex.git
 npm ci
 npm test
 npm start
 ```
 
+If PowerShell says that running scripts is disabled, type `npm.cmd` instead of `npm`.
+
 ## Make a change
 
-1. Fork the repository and branch from `main`. Name the branch after the change, such as
+1. Branch from an up-to-date `main`. Name the branch after the change, such as
    `fix/lost-reply` or `docs/setup`.
 2. Change one thing. Leave unrelated cleanup for another pull request.
 3. Add a test that fails without your change. If a test is not practical, say why in the pull request.
@@ -79,8 +83,8 @@ We may close contributions that ignore this. The maintainer follows the same rul
 [docs/reviewing.md](docs/reviewing.md) explains what reviewers look at. We aim to give a first
 reply within a week. This is a goal, not a promise: one person maintains the project in spare time.
 
-If we ask for something and hear nothing for two weeks, we may close the pull request. You can
-reopen it whenever you are ready.
+If we ask for something and hear nothing for two weeks, we may close the pull request. Leave
+a comment when you are ready and we will reopen it.
 
 ## Decisions
 

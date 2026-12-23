@@ -12,9 +12,13 @@ Versions follow [Semantic Versioning](https://semver.org/). Before 1.0, a minor 
    ```sh
    git switch main
    git pull --ff-only
+   node -p "require('./package.json').version"
    git tag v0.2.0
    git push origin v0.2.0
    ```
+
+   Stop if the pull fails or the printed version is not the one you are about to tag. A pushed tag
+   cannot be moved or deleted.
 
 The [release workflow](../.github/workflows/release.yml) then checks that the tag matches
 `package.json` and is on `main`, builds the installer, installs and opens it once, records where it
@@ -23,6 +27,12 @@ was built, and publishes a GitHub release with notes made from the merged pull r
 Use a version such as `0.2.0-beta.1` for a pre-release.
 
 Published releases cannot be changed. If something is wrong, release a new version.
+
+## If a release fails
+
+- **A passing problem, such as a network error:** open the run and choose **Re-run failed jobs**.
+- **The tag or the code is wrong:** leave the tag alone, fix it in a pull request, and release the
+  next patch version.
 
 ## Check a download
 
