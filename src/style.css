@@ -1,6 +1,14 @@
-:root {
-  color-scheme: light dark;
-  font-family: 'Segoe UI', system-ui, sans-serif;
+@font-face {
+  font-family: 'Pretendard Variable';
+  font-weight: 45 920;
+  font-display: block;
+  src: url('fonts/pretendard/PretendardVariable.woff2') format('woff2');
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
 body {
@@ -8,9 +16,58 @@ body {
   min-height: 100vh;
   margin: 0;
   place-items: center;
+  background: var(--color-canvas);
+  color: var(--color-text);
+  font: var(--text-ui);
+  font-synthesis: none;
+  /* Korean breaks between words, not inside them. A word longer than the line still breaks. */
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+h1 {
+  margin: 0 0 var(--space-8);
+  font: var(--text-display);
+  text-wrap: balance;
+}
+
+p {
+  margin: 0;
 }
 
 main {
-  max-width: 32rem;
-  padding: 2rem;
+  max-width: calc(var(--layout-reading) + 2 * var(--space-24));
+  padding: var(--space-24);
+  font: var(--text-reading);
+}
+
+/* Browsers do not pass the font and colour on to these. */
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+/* The gap keeps the ring visible on accent-coloured controls. */
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--color-text-selection);
+  color: var(--color-text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import { test } from 'node:test'
+import { DESIGN, toCss, tokens, toVariables } from '../scripts/tokens.mjs'
+
+const file = (path) => new URL(`../${path}`, import.meta.url)
+
+test('the CSS and the design file match design/tokens.json', async () => {
+  assert.equal(await readFile(file('src/tokens.css'), 'utf8'), toCss(), 'run "npm run tokens"')
+  const { themes, variables } = JSON.parse(await readFile(file(DESIGN), 'utf8'))
+  assert.deepEqual({ themes, variables }, toVariables(), 'run "npm run tokens"')
+})
+
+test('sizes sit on the 4px grid', () => {
+  const { full, ...radius } = tokens.radius
+  const lines = Object.values(tokens.text).map(({ line }) => line)
+  for (const size of [tokens.space, radius, tokens.control, tokens.icon, tokens.layout, lines].flatMap(Object.values)) {
+    assert.equal(size % 4, 0, `${size}px`)
+  }
+})
+
+// WCAG 2.2: 4.5 for text (1.4.3), 3 for control edges and focus (1.4.11).
+function contrast(a, b) {
+  const [low, high] = [a, b]
+    .map((hex) => {
+      const [r, g, b] = [1, 3, 5]
+        .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+        .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    })
+    .sort((x, y) => x - y)
+  return (high + 0.05) / (low + 0.05)
+}
+
+const plain = ['canvas', 'surface', 'inset', 'raised', 'hover', 'active', 'selected']
+const status = ['info', 'success', 'warning', 'danger']
+const tinted = [...status.map((name) => `${name}-subtle`), 'diff-add', 'diff-remove']
+const pairs = [
+  [4.5, ['text'], [...plain, ...tinted, 'diff-add-word', 'diff-remove-word', 'text-selection']],
+  [4.5, ['text-muted'], [...plain, ...tinted]],
+  [4.5, ['link', ...status], plain],
+  ...status.map((name) => [4.5, [name], [`${name}-subtle`]]),
+  [4.5, ['success'], ['diff-add']],
+  [4.5, ['danger'], ['diff-remove']],
+  [4.5, ['on-accent'], ['accent', 'accent-hover', 'accent-active']],
+  [4.5, ['on-danger'], ['danger-solid', 'danger-solid-hover', 'danger-solid-active']],
+  [3, ['border-control', 'focus', 'accent', 'danger-solid'], [...plain, ...tinted]],
+]
+
+test('colours are readable in light and dark', () => {
+  for (const [least, fronts, backs] of pairs) {
+    for (const front of fronts) {
+      for (const back of backs) {
+        for (const [i, mode] of ['light', 'dark'].entries()) {
+          const ratio = contrast(tokens.color[front][i], tokens.color[back][i])
+          assert.ok(ratio >= least, `${front} on ${back}, ${mode}: ${ratio.toFixed(2)}`)
+        }
+      }
+    }
+  }
+})
+
+test('the page takes its colours and sizes from the tokens', async () => {
+  const css = await readFile(file('src/style.css'), 'utf8')
+  assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b|\b(rgb|hsl|oklch)a?\(/i, 'use var(--color-...)')
+  for (const [size, px] of css.matchAll(/\b(\d+)px/g)) {
+    assert.ok(px <= 2 || px % 4 === 0, `${size} is not on the 4px grid`)
+  }
+})
+
+test('Pretendard is the unmodified 1.3.9 release', async () => {
+  const font = await readFile(file('src/fonts/pretendard/PretendardVariable.woff2'))
+  assert.equal(
+    createHash('sha256').update(font).digest('hex'),
+    '9599f12fd42fc0bce1cd50b47a0c022e108d7aa64dd0d1bb0ed44f3282d900b4',
+  )
+})

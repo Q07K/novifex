@@ -39,6 +39,7 @@ The first build compiles every Rust dependency and takes a few minutes.
 ## Take part
 
 - [How to contribute](CONTRIBUTING.md)
+- [How it should look](design/README.md)
 - [How we review](docs/reviewing.md)
 - [How we release](docs/releasing.md)
 - [Report a security problem](SECURITY.md)
@@ -48,4 +49,5 @@ Issues and pull requests are welcome in English or Korean. 한국어로 남겨 �
 
 ## License
 
-[Apache-2.0](LICENSE)
+[Apache-2.0](LICENSE). The bundled font, Pretendard, is under the
+[SIL Open Font License](src/fonts/pretendard/LICENSE.txt).
