@@ -1,4 +1,5 @@
 // Writes src/tokens.css and the variables in the design file from design/tokens.json.
+import { realpathSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 
@@ -53,7 +54,8 @@ export function toVariables() {
   return { themes: { mode: ['light', 'dark'] }, variables }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+// realpath: Node resolves links in import.meta.url, but not in argv.
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   await writeFile(file('src/tokens.css'), toCss())
   const design = JSON.parse(await readFile(file(DESIGN), 'utf8'))
   await writeFile(file(DESIGN), `${JSON.stringify({ ...design, ...toVariables() }, null, 2)}\n`)

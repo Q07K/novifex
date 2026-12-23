@@ -27,7 +27,7 @@ test('the design file has unique ids, no broken references and no raw colours', 
     }
   }
   JSON.stringify(children, (key, value) => {
-    if (['fill', 'stroke'].includes(key)) assert.match(value, /^\$color-/, 'use a colour variable')
+    if (['fill', 'stroke', 'color'].includes(key)) assert.match(value, /^\$color-/, 'use a colour variable')
     if (key !== 'content' && typeof value === 'string' && value.startsWith('$')) {
       assert.ok(Object.hasOwn(variables, value.slice(1)), `no variable ${value}`)
     }
