@@ -2,7 +2,7 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { realpathSync } from 'node:fs'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -69,12 +69,17 @@ async function read() {
     resolvedType === 'COLOR' ? [hex(valuesByMode[light]), hex(valuesByMode[dark])] : valuesByMode[light],
   ])
 
+  const ids = new Set(all.map(({ id }) => id))
+  const linked = (colour) => colour.visible === false || ids.has(colour.boundVariables?.color?.id)
   const raw = []
   for (const page of figma.root.children) {
     for (const node of page.findAll(() => true)) {
-      const paints = [node.fills, node.strokes].flatMap((list) => (Array.isArray(list) ? list : []))
-      const colours = [...paints.filter(({ type }) => type === 'SOLID'), ...(node.effects ?? [])]
-      if (colours.some((colour) => colour.visible !== false && !colour.boundVariables?.color)) {
+      // Text can have more than one colour, and then it has no single list of fills.
+      const fills = node.type === 'TEXT' ? node.getStyledTextSegments(['fills']).flatMap((part) => part.fills) : node.fills
+      const paints = [...(fills ?? []), ...(node.strokes ?? [])].filter(({ type }) => type !== 'IMAGE')
+      const shadows = (node.effects ?? []).filter(({ color }) => color)
+      const links = Object.values(node.boundVariables ?? {}).flat()
+      if (![...paints, ...shadows].every(linked) || !links.every(({ id }) => ids.has(id))) {
         raw.push(`${page.name}: ${node.parent.name} / ${node.name}`)
       }
     }
@@ -84,8 +89,18 @@ async function read() {
     .find(({ name }) => name === 'Design system / Rules')
     .children[0].children.map(({ children }) => children.map(({ characters }) => characters))
 
-  // OpenPencil draws saved colours and sizes, and a page nobody opened keeps the old ones. Setting a value again
-  // changes nothing unless it differs, so set another value first.
+  // After a variable changes, OpenPencil keeps the old colours and sizes on every page nobody opened. Setting a value
+  // refreshes them, but only if it differs, so set another value first.
+  const drawn = () =>
+    JSON.stringify(
+      figma.root.children.flatMap((page) =>
+        page.findAll(() => true).map((node) => [
+          ...[node.x, node.y, node.width, node.height].map(Math.round),
+          ...[node.fills, node.strokes, node.effects, node.fontName, node.fontSize, node.lineHeight],
+        ]),
+      ),
+    )
+  const before = drawn()
   const other = { COLOR: { r: 0, g: 0, b: 0, a: 0.5 }, FLOAT: 1, STRING: 'Arial' }
   for (const variable of all) {
     for (const [mode, value] of Object.entries(variable.valuesByMode)) {
@@ -93,7 +108,16 @@ async function read() {
       variable.setValueForMode(mode, value)
     }
   }
-  return { variables, raw, rules }
+  // Fonts and weights do not follow their variable, so link them again.
+  for (const page of figma.root.children) {
+    for (const text of page.findAll(({ type, characters }) => type === 'TEXT' && characters)) {
+      for (const field of ['fontFamily', 'fontWeight']) {
+        const [link] = [text.boundVariables[field] ?? []].flat()
+        if (link) text.setBoundVariable(field, all.find(({ id }) => id === link.id))
+      }
+    }
+  }
+  return { variables, raw, rules, stale: drawn() !== before }
 }
 
 const SIZES = ['space', 'radius', 'control', 'icon', 'layout', 'border']
@@ -102,14 +126,19 @@ export function toTokens(variables) {
   const tokens = { color: {}, ...Object.fromEntries(SIZES.map((group) => [group, {}])), text: {}, weight: {}, font: {} }
   for (const [name, value] of variables) {
     const [, group, rest] = name.match(/^([a-z]+)-([a-z0-9-]+)$/) ?? []
-    if (!Object.hasOwn(tokens, group)) throw new Error(`Name the variable "${name}" like "color-text" or "space-8"`)
+    const [, step, part] = rest?.match(/^(.+)-(size|line|weight)$/) ?? []
+    if (!Object.hasOwn(tokens, group) || (group === 'text' && !step)) {
+      throw new Error(`Name the variable "${name}" like "color-text", "space-8" or "text-title-size"`)
+    }
+    if (group === 'font' && !Object.hasOwn(FALLBACK, rest)) throw new Error(`Add "${name}" to scripts/design.mjs first`)
     if (group === 'text') {
-      const [, step, part] = rest.match(/^(.+)-(size|line|weight)$/)
       tokens.text[step] = { ...tokens.text[step], [part]: value }
     } else {
       tokens[group][rest] = value
     }
   }
+  const incomplete = Object.keys(tokens.text).find((step) => Object.keys(tokens.text[step]).length < 3)
+  if (incomplete) throw new Error(`"text-${incomplete}" needs a size, a line and a weight`)
   return tokens
 }
 
@@ -120,7 +149,9 @@ async function main() {
   const openpencil = (args, input = '') =>
     new Promise((resolve, reject) => {
       const command = [npm, 'exec', '--yes', '--ignore-scripts', `--package=${OPENPENCIL}`, '--', 'openpencil', ...args]
-      const child = execFile(process.execPath, command, { cwd: fileURLToPath(file('.')) }, (error, stdout, stderr) =>
+      // Without installed fonts, everyone gets the same pictures from the same web fonts.
+      const options = { cwd: fileURLToPath(file('.')), env: { ...process.env, OPENPENCIL_FONT_DIRS: '' } }
+      const child = execFile(process.execPath, command, options, (error, stdout, stderr) =>
         error ? reject(new Error(stderr || stdout || error.message)) : resolve(stdout),
       )
       child.stdin.end(input)
@@ -130,12 +161,10 @@ async function main() {
   try {
     const fresh = join(temporary, 'fresh.fig')
     const answer = await openpencil(['eval', DESIGN, '--stdin', '--json', '-o', fresh], `${read}\nreturn read()`)
-    const { variables, raw, rules } = JSON.parse(answer)
-    if (raw.length) throw new Error(`Use a colour variable for:\n${raw.join('\n')}`)
+    const { variables, raw, rules, stale } = JSON.parse(answer)
+    if (raw.length) throw new Error(`These use a raw colour or a deleted variable:\n${raw.join('\n')}`)
 
-    const tokens = { design: await hashDesign(), ...toTokens(variables) }
-    const json = JSON.stringify(tokens, null, 2).replace(/\[\s+("#\w+"),\s+("#\w+")\s+\]/g, '[$1, $2]')
-    await writeFile(file('design/tokens.json'), `${json}\n`)
+    const tokens = toTokens(variables)
     await writeFile(file('src/tokens.css'), toCss(tokens))
     const sections = rules.map(([title, ...items]) => `## ${title}\n\n${items.map((item) => `- ${item}\n`).join('')}`)
     await writeFile(
@@ -147,6 +176,13 @@ async function main() {
         openpencil(['export', fresh, '--page', page, '--font-policy', 'strict', '-o', `design/previews/${name}.png`]),
       ),
     )
+    if (stale) {
+      await copyFile(fresh, file(DESIGN))
+      console.log(`Refreshed old colours and sizes in ${DESIGN}. If it is open in OpenPencil, open it again.`)
+    }
+    // Last, because the tests take its hash as proof that everything above was written.
+    const json = JSON.stringify({ design: await hashDesign(), ...tokens }, null, 2)
+    await writeFile(file('design/tokens.json'), `${json.replace(/\[\s+("#\w+"),\s+("#\w+")\s+\]/g, '[$1, $2]')}\n`)
   } finally {
     await rm(temporary, { recursive: true })
   }

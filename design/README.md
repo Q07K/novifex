@@ -12,7 +12,8 @@ proposals to discuss, not a promise of features.
 | Design system / Rules | How to use all of this ([text](rules.md)) |
 | Wireframes | Five screens made from the components ([picture](previews/wireframes.png)) |
 
-Every colour, size and font is a variable in the file. Each colour has a light and a dark value.
+Every colour, size and font is a variable in the file. Each colour has a light and a dark value. Icon sizes and the
+reading width are also typed into the drawings, so change both.
 
 ![Buttons, fields, badges, a diff, an approval and a dialog in light and dark](previews/components.png)
 
@@ -24,10 +25,12 @@ OP Studio, used the same name.
 
 ## Change the design
 
-1. Change `novifex.fig` in OpenPencil and save it over the old file. Values are in the **Variables** window.
+1. Change `novifex.fig` in OpenPencil and save it. If the browser downloads a copy, put that copy in place of
+   `design/novifex.fig`. Values are in the **Variables** window.
    Give a size or a font the same value in light and dark.
 2. Run `npm run design`. It writes `tokens.json`, `rules.md`, the pictures and `src/tokens.css` from the file. The
-   first run downloads OpenPencil's command-line tool, about 230 MB.
+   first run downloads OpenPencil's command-line tool, about 230 MB. OpenPencil leaves old colours and sizes on
+   pages you did not open. The command corrects them in `novifex.fig` too, so open the file again afterwards.
 3. Run `npm test`. It checks the contrast and the 4px grid, and that you did step 2.
 4. Look at the pictures, then commit everything together.
 

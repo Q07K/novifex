@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { hashDesign, toCss } from '../scripts/design.mjs'
+import { hashDesign, toCss, toTokens } from '../scripts/design.mjs'
 
 const file = (path) => new URL(`../${path}`, import.meta.url)
 const tokens = JSON.parse(await readFile(file('design/tokens.json'), 'utf8'))
@@ -10,6 +10,13 @@ const tokens = JSON.parse(await readFile(file('design/tokens.json'), 'utf8'))
 test('the values and the CSS are made from the design file', async () => {
   assert.equal(tokens.design, await hashDesign(), 'design/novifex.fig changed: run "npm run design"')
   assert.equal(await readFile(file('src/tokens.css'), 'utf8'), toCss(tokens), 'run "npm run design"')
+})
+
+test('a variable the CSS cannot use is an error', () => {
+  assert.throws(() => toTokens([['colour-text', '#000000']]), /Name the variable "colour-text"/)
+  assert.throws(() => toTokens([['text-huge', 32]]), /Name the variable "text-huge"/)
+  assert.throws(() => toTokens([['text-huge-size', 32]]), /"text-huge" needs/)
+  assert.throws(() => toTokens([['font-heading', 'Arial']]), /Add "font-heading"/)
 })
 
 test('sizes sit on the 4px grid', () => {
