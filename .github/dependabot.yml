@@ -30,6 +30,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Has no effect until dependabot-core#16940 is fixed. Check the release date before merging.
     cooldown:
       default-days: 7
     labels: [dependencies]
