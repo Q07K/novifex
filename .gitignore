@@ -1,0 +1,41 @@
+# SiloRoot: only shared/ is public. Everything else is personal.
+.siloroot/*
+!.siloroot/shared/
+/CLAUDE.local.md
+/.ignore
+.claude/settings.local.json
+
+# Secrets and local data
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.log
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+
+# Build output. Keep icons and other sources in assets/, never in these folders.
+dist/
+release/
+*.tsbuildinfo
+
+# OS and editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
