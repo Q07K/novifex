@@ -25,6 +25,8 @@ Formatting and personal style are not reasons to block a change.
 - `.github/`, `scripts/`, `package.json`, `Cargo.toml`, both lock files, `build.rs`, `tauri.conf.json`,
   `deny.toml` and `rust-toolchain.toml`
 - `AGENTS.md`. AI tools follow it as instructions
+- `.siloroot/shared/conventions/`. SiloRoot gives these files to the maintainer's AI tool as
+  instructions when a session starts. Read them before you open an AI tool on the branch
 
 CI does not start on an outside pull request until the maintainer approves the run. Read the files
 above first, then choose **Approve workflows to run**.
@@ -35,6 +37,8 @@ above first, then choose **Approve workflows to run**.
 - Text stays readable at 200% zoom, in a narrow window, in light and dark, and in a Windows contrast theme.
 - Korean text fits. Pressing Enter while composing Korean does not send or submit.
 - Colours, type sizes, spacing and corners come from the [design system](../design/README.md).
+- If `design/novifex.fig` changed, run `npm run design` on the branch. It should change nothing. Compare the
+  pictures too, because Git cannot show what moved inside the file.
 
 ## Writing comments
 
