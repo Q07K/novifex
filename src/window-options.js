@@ -2,7 +2,8 @@
 export const windowOptions = Object.freeze({
   width: 960,
   height: 640,
-  title: 'Novifex',
+  // Replaced by the page's own <title>. The smoke test relies on that to know the page loaded.
+  title: 'Starting',
   webPreferences: Object.freeze({
     contextIsolation: true,
     nodeIntegration: false,

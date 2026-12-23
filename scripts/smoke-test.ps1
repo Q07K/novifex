@@ -1,4 +1,5 @@
-# Installs the built .exe silently, checks that the app really opens a window, then removes it.
+# Installs the built .exe silently, checks that the app opens and loads its page, then removes it.
+# Only the page sets the window title to "Novifex", so the title proves that the page loaded.
 # Meant for throwaway CI machines.
 $ErrorActionPreference = 'Stop'
 
@@ -19,8 +20,8 @@ try {
     $app.Refresh()
     if ($app.HasExited) { throw "The app exited early with $($app.ExitCode)." }
   } until ($app.MainWindowTitle -eq 'Novifex' -or (Get-Date) -gt $deadline)
-  if ($app.MainWindowTitle -ne 'Novifex') { throw 'No Novifex window appeared within 30 seconds.' }
-  Write-Host 'Window opened.'
+  if ($app.MainWindowTitle -ne 'Novifex') { throw "The page did not load within 30 seconds. Window title: '$($app.MainWindowTitle)'" }
+  Write-Host 'Page loaded.'
 
   # Give the page a moment to paint, then keep a picture for reviewers.
   Start-Sleep -Seconds 2
