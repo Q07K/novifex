@@ -1,0 +1,41 @@
+# Installs the built .exe silently, checks that the app opens and loads its page, then removes it.
+# Only the page sets the window title to "Novifex", so the title proves that the page loaded.
+# Meant for throwaway CI machines.
+$ErrorActionPreference = 'Stop'
+
+$installer = @(Get-ChildItem dist -Filter '*.exe' -File)
+if ($installer.Count -ne 1) { throw "Expected one installer in dist, found $($installer.Count)." }
+
+$target = Join-Path ([IO.Path]::GetTempPath()) 'novifex-smoke'
+if (Test-Path $target) { throw "$target already exists. Remove it first." }
+
+$setup = Start-Process $installer[0].FullName -ArgumentList '/S', "/D=$target" -Wait -PassThru
+if ($setup.ExitCode -ne 0) { throw "Installer exited with $($setup.ExitCode)." }
+
+$app = Start-Process (Join-Path $target 'Novifex.exe') -PassThru
+try {
+  $deadline = (Get-Date).AddSeconds(30)
+  do {
+    Start-Sleep -Milliseconds 500
+    $app.Refresh()
+    if ($app.HasExited) { throw "The app exited early with $($app.ExitCode)." }
+  } until ($app.MainWindowTitle -eq 'Novifex' -or (Get-Date) -gt $deadline)
+  if ($app.MainWindowTitle -ne 'Novifex') { throw "The page did not load within 30 seconds. Window title: '$($app.MainWindowTitle)'" }
+  Write-Host 'Page loaded.'
+
+  # Give the page a moment to paint, then keep a picture for reviewers.
+  Start-Sleep -Seconds 2
+  Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+  $screen = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $picture = [Drawing.Bitmap]::new($screen.Width, $screen.Height)
+  [Drawing.Graphics]::FromImage($picture).CopyFromScreen($screen.Location, [Drawing.Point]::Empty, $screen.Size)
+  $picture.Save("$PWD/dist/screenshot.png")
+} finally {
+  if (-not $app.HasExited) { $app.Kill($true); $app.WaitForExit() }
+}
+
+$uninstaller = @(Get-ChildItem $target -Filter 'Uninstall*.exe')
+if ($uninstaller.Count -ne 1) { throw 'Uninstaller is missing.' }
+Start-Process $uninstaller[0].FullName -ArgumentList '/S', "_?=$target" -Wait
+if (Test-Path (Join-Path $target 'Novifex.exe')) { throw 'The app is still there after uninstalling.' }
+Write-Host 'Install, open and uninstall all worked.'

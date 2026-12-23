@@ -1,0 +1,52 @@
+# How we review
+
+Approve a change when it clearly leaves the project better, even if it is not perfect. Facts and
+measurements outweigh taste.
+
+## What to check, in order
+
+1. **Direction.** Does it solve an accepted problem? If not, stop here and say so kindly.
+2. **Security.** Read the whole diff with the list below in mind, before anything runs.
+3. **Behaviour.** Does it do what it claims? The CI run has an installer and a screenshot. Try a
+   build from someone you do not know only in Windows Sandbox or a virtual machine.
+4. **Tests.** Would they fail without the change?
+5. **Simplicity.** Is there less code that does the same? Is anything built for a need we do not have?
+6. **Names and docs.** Will the next reader understand it?
+
+Formatting and personal style are not reasons to block a change.
+
+## Look twice at these
+
+- Running commands, reading or writing files, and anything that decides what is allowed
+- Messages between the page and the main process, preload scripts and `webPreferences`
+- Navigation, new windows, permission handlers and custom protocols
+- Text from a model, a repository or a web page that reaches a command, a path or HTML
+- API keys and conversations: where they are stored, logged or sent
+- `.github/`, `package.json`, `package-lock.json`, `electron-builder.yml` and `scripts/`
+
+CI does not start on an outside pull request until the maintainer approves the run. Read the files
+above first, then choose **Approve workflows to run**.
+
+## Writing comments
+
+Start each comment with its weight, so the author knows what is required:
+
+| Label | Meaning |
+|---|---|
+| **Must** | Blocks the merge. Name the file and line, and what goes wrong |
+| **Should** | Fix it or explain why not |
+| **Nit** | Optional. The author decides |
+| **Question** | You want to understand, not to ask for a change |
+
+Comment on the code, not the person. Give the reason, not only the request.
+
+## Before merging
+
+- CI is green and every conversation is resolved.
+- The title reads well as a commit subject, because it becomes one.
+- The description says how the change was checked.
+
+GitHub does not let authors approve their own pull requests. While there is one maintainer, `main`
+requires a pull request and green CI but no approval. The maintainer reads their own diff against
+this page before merging and does not call that a review. Once a second maintainer joins, one
+approval becomes required.

@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build.yml
+
+  dependencies:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          # Build tools never reach the installed app. Dependabot alerts cover them, and Electron.
+          fail-on-scopes: runtime
+
+  # The only check from this file that main requires. It runs even when a job above fails,
+  # because GitHub counts a skipped required check as a pass.
+  ci-ok:
+    if: always()
+    needs: [build, dependencies]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - env:
+          BUILD: ${{ needs.build.result }}
+          DEPENDENCIES: ${{ needs.dependencies.result }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          echo "build: $BUILD, dependencies: $DEPENDENCIES"
+          test "$BUILD" = success
+          test "$DEPENDENCIES" = success || { test "$EVENT" = push && test "$DEPENDENCIES" = skipped; }
