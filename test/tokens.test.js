@@ -64,6 +64,9 @@ test('colours are readable in light and dark', () => {
 test('the page takes its colours and sizes from the tokens', async () => {
   const css = await readFile(file('src/style.css'), 'utf8')
   assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b|\b(rgb|hsl|oklch)a?\(/i, 'use var(--color-...)')
+  for (const [, name] of css.matchAll(/var\((--[\w-]+)/g)) {
+    assert.ok(toCss().includes(`  ${name}: `), `no token ${name}`)
+  }
   for (const [size, px] of css.matchAll(/\b(\d+)px/g)) {
     assert.ok(px <= 2 || px % 4 === 0, `${size} is not on the 4px grid`)
   }

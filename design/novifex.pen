@@ -4342,6 +4342,16 @@
                       "stroke": "$color-border",
                       "strokeWidth": 1,
                       "strokeAlignment": "inner",
+                      "effect": {
+                        "type": "shadow",
+                        "shadowType": "outer",
+                        "offset": {
+                          "x": 0,
+                          "y": 8
+                        },
+                        "blur": 32,
+                        "color": "$color-shadow"
+                      },
                       "children": [
                         {
                           "type": "text",
