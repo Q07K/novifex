@@ -1,0 +1,94 @@
+# Contributing to Novifex
+
+Thanks for helping. English and Korean are both fine. 한국어로 쓰셔도 됩니다.
+
+## Where to start
+
+| You want to | Do this |
+|---|---|
+| Ask a question | Open a [discussion](https://github.com/Q07K/novifex/discussions) |
+| Report a bug | Open a [bug report](https://github.com/Q07K/novifex/issues/new/choose) |
+| Suggest a feature | Open a feature request and wait for the `accepted` label before writing code |
+| Fix a bug, a typo or the docs | Open a pull request. No issue needed if the fix is small |
+| Report a security problem | Follow [SECURITY.md](SECURITY.md). Never open a public issue |
+
+Issues labelled `good first issue` or `help wanted` are free to take. Leave a comment so two
+people do not do the same work.
+
+## Set up
+
+You need Node.js 24 and Windows 10 or 11, 64-bit.
+
+```sh
+git clone https://github.com/Q07K/novifex.git
+cd novifex
+npm ci
+npm test
+npm start
+```
+
+## Make a change
+
+1. Fork the repository and branch from `main`. Name the branch after the change, such as
+   `fix/lost-reply` or `docs/setup`.
+2. Change one thing. Leave unrelated cleanup for another pull request.
+3. Add a test that fails without your change. If a test is not practical, say why in the pull request.
+4. Run `npm test`, then try the change in the app.
+5. Open a pull request and fill in the template. Use a draft while you are still working.
+
+Nobody pushes to `main` directly, including the maintainer. Every change goes through a pull
+request, passes CI, and is squashed into one commit.
+
+## Pull request titles
+
+The title becomes the commit subject on `main`, so CI checks it. We use
+[Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/):
+
+```text
+type(scope): what changes, in the imperative
+```
+
+- Types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`
+- The scope is optional and lowercase.
+- Add `!` before the colon if users must change something: `feat(settings)!: rename the config file`
+- 72 characters at most, no full stop at the end.
+
+Commits inside your branch can be named however you like.
+
+## What we will probably not merge
+
+- Features without an `accepted` issue
+- Large refactors nobody asked for, or changes that only restyle code
+- New dependencies without a clear reason. Explain what it saves and what it adds
+- Several unrelated changes in one pull request
+- Code you cannot license under Apache-2.0
+
+## Using AI tools
+
+This project is a coding agent, so using one here is welcome. You are still the author:
+
+- Read, run and understand everything you submit. Be ready to explain any line.
+- Say so in the pull request if AI wrote a substantial part.
+- Write issues and review replies in your own words. Translation tools are fine.
+- Do not point an autonomous agent at this repository to open issues or pull requests.
+
+We may close contributions that ignore this. The maintainer follows the same rules.
+
+## Review
+
+[docs/reviewing.md](docs/reviewing.md) explains what reviewers look at. We aim to give a first
+reply within a week. This is a goal, not a promise: one person maintains the project in spare time.
+
+If we ask for something and hear nothing for two weeks, we may close the pull request. You can
+reopen it whenever you are ready.
+
+## Decisions
+
+The maintainer, [@Q07K](https://github.com/Q07K), makes the final call and explains it in the
+issue or pull request. People who contribute steadily and review well may be invited to become
+maintainers.
+
+## License
+
+Contributions are licensed under [Apache-2.0](LICENSE), as section 5 of the license describes.
+There is no separate agreement to sign.

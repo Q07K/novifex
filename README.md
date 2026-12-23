@@ -2,10 +2,38 @@
 
 A desktop coding agent for the models you run yourself.
 
-**Status: research.** There is no code or release here yet. We are first writing down
-who this is for, what already exists, and whether it should be built at all.
+**Status: research.** The app is an empty window that proves the Windows build works. There is
+no release yet. We are first writing down who this is for, what already exists, and whether it
+should be built at all.
 
-Decisions live in [`.siloroot/shared/decisions/`](.siloroot/shared/decisions/) (in Korean).
+## Try the current build
+
+Every pull request and every commit on `main` builds a Windows installer. Open the latest
+[CI run](https://github.com/Q07K/novifex/actions/workflows/ci.yml), then download
+`windows-installer` at the bottom of its page (GitHub sign-in required).
+
+The installer is not code-signed, so Windows shows a warning when you open it.
+
+## Build it yourself
+
+You need Node.js 24 and Windows 10 or 11, 64-bit.
+
+```sh
+npm ci
+npm start        # open the app
+npm test         # run the tests
+npm run build    # write the installer to dist/
+```
+
+## Take part
+
+- [How to contribute](CONTRIBUTING.md)
+- [How we review](docs/reviewing.md)
+- [How we release](docs/releasing.md)
+- [Report a security problem](SECURITY.md)
+- [Code of conduct](CODE_OF_CONDUCT.md)
+
+Issues and pull requests are welcome in English or Korean. 한국어로 남겨 주셔도 됩니다.
 
 ## License
 

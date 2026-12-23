@@ -1,0 +1,22 @@
+appId: io.github.q07k.novifex
+productName: Novifex
+files:
+  - src/**
+  - package.json
+win:
+  target: nsis
+nsis:
+  artifactName: novifex-${version}-setup.${ext}
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+# Releases are published by .github/workflows/release.yml, never by the packager.
+publish: null
+# Close the ways to run other code through the installed app.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableCookieEncryption: true
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false

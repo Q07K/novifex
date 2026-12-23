@@ -1,0 +1,53 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug, needs triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English or Korean is fine. 한국어로 쓰셔도 됩니다.
+        **Remove API keys, private code and internal addresses before you paste anything.**
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The shortest list that shows the problem. We cannot fix what we cannot see happen.
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened, and what did you expect?
+      description: Screenshots help.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Novifex version
+      description: The release version, or the commit if you used a CI build.
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 25H2, x64
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model and server
+      description: Only if the problem involves a model. Leave out the address and the key.
+      placeholder: Qwen3-Coder 30B on vLLM 0.10, 64K context
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error text or logs
+      description: Read them once before you paste and remove anything secret.
+      render: text
