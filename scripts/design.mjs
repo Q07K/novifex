@@ -108,13 +108,22 @@ async function read() {
       variable.setValueForMode(mode, value)
     }
   }
-  // Fonts and weights do not follow their variable, so link them again.
-  for (const page of figma.root.children) {
-    for (const text of page.findAll(({ type, characters }) => type === 'TEXT' && characters)) {
-      for (const field of ['fontFamily', 'fontWeight']) {
-        const [link] = [text.boundVariables[field] ?? []].flat()
-        if (link) text.setBoundVariable(field, all.find(({ id }) => id === link.id))
-      }
+  // Fonts and weights do not follow their variable, so link them again, part by part. Linking text inside a copy of a
+  // component cuts it off from the component. So do the components first, and then only the copies still wrong.
+  const find = (type) => figma.root.children.flatMap((page) => page.findAll((node) => node.type === type))
+  const copies = new Set(find('INSTANCE').flatMap((copy) => copy.findAll(() => true).map(({ id }) => id)))
+  const fonts = {}
+  for (const text of find('TEXT').sort((one, two) => copies.has(one.id) - copies.has(two.id))) {
+    for (const { start, end, fontName, boundVariables } of text.getStyledTextSegments(['fontName', 'boundVariables'])) {
+      const links = ['fontFamily', 'fontWeight'].map((field) => [
+        field,
+        all.find(({ id }) => id === boundVariables[field]?.id),
+      ])
+      const key = links.map(([, variable]) => variable?.valuesByMode[light])
+      if (copies.has(text.id) && fonts[key] === JSON.stringify(fontName)) continue
+      for (const [field, variable] of links) if (variable) text.setRangeBoundVariable(start, end, field, variable)
+      const now = text.getStyledTextSegments(['fontName']).find((part) => part.start <= start && start < part.end)
+      fonts[key] ??= JSON.stringify(now?.fontName)
     }
   }
   return { variables, raw, rules, stale: drawn() !== before }
