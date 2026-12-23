@@ -28,6 +28,10 @@ __pycache__/
 # Node
 node_modules/
 
+# Rust
+target/
+/src-tauri/gen/
+
 # Build output. Keep icons and other sources in assets/, never in these folders.
 dist/
 release/

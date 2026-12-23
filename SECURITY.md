@@ -24,7 +24,7 @@ The app is an empty shell today, so most of this describes what we will hold it 
 - A repository, web page or model reply that makes the app act without the permission the user gave
 - Reading or writing files outside the folder the user opened
 - API keys or conversations reaching someone they should not
-- A page escaping its sandbox into the main process
+- A page breaking out of the web view, or calling Rust code it was not allowed to call
 - A way to tamper with the build, the installer or a release
 
 **Out of scope**

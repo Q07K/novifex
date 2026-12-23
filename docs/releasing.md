@@ -40,7 +40,7 @@ Each release has a `SHA256SUMS` file and a signed build record. With the
 [GitHub CLI](https://cli.github.com/):
 
 ```sh
-gh attestation verify novifex-0.2.0-setup.exe --repo Q07K/novifex
+gh attestation verify Novifex_0.2.0_x64-setup.exe --repo Q07K/novifex
 ```
 
 This proves the file was built by this repository's workflow. It does not replace code signing.
