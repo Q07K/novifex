@@ -2,14 +2,14 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { DESIGN, toCss, tokens, toVariables } from '../scripts/tokens.mjs'
+import { hashDesign, toCss } from '../scripts/design.mjs'
 
 const file = (path) => new URL(`../${path}`, import.meta.url)
+const tokens = JSON.parse(await readFile(file('design/tokens.json'), 'utf8'))
 
-test('the CSS and the design file match design/tokens.json', async () => {
-  assert.equal(await readFile(file('src/tokens.css'), 'utf8'), toCss(), 'run "npm run tokens"')
-  const { themes, variables } = JSON.parse(await readFile(file(DESIGN), 'utf8'))
-  assert.deepEqual({ themes, variables }, toVariables(), 'run "npm run tokens"')
+test('the values and the CSS are made from the design file', async () => {
+  assert.equal(tokens.design, await hashDesign(), 'design/novifex.fig changed: run "npm run design"')
+  assert.equal(await readFile(file('src/tokens.css'), 'utf8'), toCss(tokens), 'run "npm run design"')
 })
 
 test('sizes sit on the 4px grid', () => {
@@ -65,7 +65,7 @@ test('the page takes its colours and sizes from the tokens', async () => {
   const css = await readFile(file('src/style.css'), 'utf8')
   assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b|\b(rgb|hsl|oklch)a?\(/i, 'use var(--color-...)')
   for (const [, name] of css.matchAll(/var\((--[\w-]+)/g)) {
-    assert.ok(toCss().includes(`  ${name}: `), `no token ${name}`)
+    assert.ok(toCss(tokens).includes(`  ${name}: `), `no token ${name}`)
   }
   for (const [size, px] of css.matchAll(/\b(\d+)px/g)) {
     assert.ok(px <= 2 || px % 4 === 0, `${size} is not on the 4px grid`)

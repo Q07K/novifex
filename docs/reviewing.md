@@ -35,6 +35,8 @@ above first, then choose **Approve workflows to run**.
 - Text stays readable at 200% zoom, in a narrow window, in light and dark, and in a Windows contrast theme.
 - Korean text fits. Pressing Enter while composing Korean does not send or submit.
 - Colours, type sizes, spacing and corners come from the [design system](../design/README.md).
+- If `design/novifex.fig` changed, run `npm run design` on the branch. It should change nothing. Compare the
+  pictures too, because Git cannot show what moved inside the file.
 
 ## Writing comments
 
