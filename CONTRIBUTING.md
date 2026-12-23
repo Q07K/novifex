@@ -19,8 +19,8 @@ two people do not do the same work. [How we handle issues](docs/triage.md) expla
 
 ## Set up
 
-Only changing documentation? Skip this section and edit the file on GitHub. CI runs the checks once
-the maintainer approves the run.
+Only changing documentation? Skip this section and edit the file on GitHub. Give the pull request a
+title like "docs: fix a broken link", because CI checks it. The checks run once the maintainer approves them.
 
 Install the tools listed under [Build it yourself](README.md#build-it-yourself).
 [Fork the repository](https://github.com/Q07K/novifex/fork), then clone your fork:

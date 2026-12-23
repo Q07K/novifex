@@ -12,6 +12,6 @@
 ## Checklist
 
 - [ ] This changes one thing, and I read the whole diff myself
-- [ ] A test fails without this change, or I explained above why there is none
+- [ ] For code, a test fails without this change, or I explained above why there is none
 - [ ] I ran `npm test` and tried the change in the app, or this only changes documentation
 - [ ] I said above if AI wrote a substantial part

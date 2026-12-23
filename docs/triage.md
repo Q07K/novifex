@@ -21,7 +21,7 @@ New issues start with `needs triage`. The maintainer reads them, removes that la
 | `help wanted` | Accepted, and the maintainer will not get to it soon |
 | `good first issue` | Accepted, small and explained. See below |
 | `duplicate`, `wontfix` | Why it was closed |
-| `accessibility`, `breaking`, `security` | Needs extra care. Never use `security` for a hole nobody has reported yet: follow [SECURITY.md](../SECURITY.md) |
+| `accessibility`, `breaking`, `security` | Needs extra care. Never open or label a public issue for a hole that is not public yet: follow [SECURITY.md](../SECURITY.md) |
 | `dependencies` | Added by Dependabot |
 
 ## Good first issue
