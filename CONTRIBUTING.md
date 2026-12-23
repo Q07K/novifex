@@ -15,6 +15,10 @@ Thanks for helping. English and Korean are both fine. 한국어로 쓰셔도 됩
 Issues labelled `good first issue` or `help wanted` are free to take. Leave a comment so two
 people do not do the same work.
 
+The maintainer keeps project notes, such as the roadmap and decisions, in `.siloroot/shared/`. They
+are written in Korean with a tool called SiloRoot. You do not need that tool to contribute. The folder
+has its own `issues/` and `ideas/`, but bug reports and feature requests belong in GitHub issues.
+
 ## Set up
 
 You need Node.js 24 and Windows 10 or 11, 64-bit. [Fork the repository](https://github.com/Q07K/novifex/fork),
