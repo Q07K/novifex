@@ -19,16 +19,22 @@ The installer is not code-signed, so Windows shows a warning when you open it.
 
 ## Build it yourself
 
-You need Node.js 24 and Windows 10 or 11, 64-bit.
+You need Windows 10 or 11, 64-bit, and:
+
+- [Node.js 24](https://nodejs.org/)
+- [Rust](https://rustup.rs/), the stable toolchain
+- [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with
+  "Desktop development with C++"
 
 ```sh
 npm ci
 npm start        # open the app
 npm test         # run the tests
-npm run build    # write the installer to dist/
+npm run build    # build the installer and print where it is
 ```
 
 If PowerShell says that running scripts is disabled, type `npm.cmd` instead of `npm`.
+The first build compiles every Rust dependency and takes a few minutes.
 
 ## Take part
 

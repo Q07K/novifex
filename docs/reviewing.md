@@ -18,11 +18,11 @@ Formatting and personal style are not reasons to block a change.
 ## Look twice at these
 
 - Running commands, reading or writing files, and anything that decides what is allowed
-- Messages between the page and the main process, preload scripts and `webPreferences`
+- Anything the page can call in Rust: Tauri commands, events, plugins and `src-tauri/capabilities/`
 - Navigation, new windows, permission handlers and custom protocols
 - Text from a model, a repository or a web page that reaches a command, a path or HTML
 - API keys and conversations: where they are stored, logged or sent
-- `.github/`, `package.json`, `package-lock.json`, `electron-builder.yml` and `scripts/`
+- `.github/`, `scripts/`, `package.json`, `Cargo.toml`, both lock files, `build.rs` and `tauri.conf.json`
 
 CI does not start on an outside pull request until the maintainer approves the run. Read the files
 above first, then choose **Approve workflows to run**.

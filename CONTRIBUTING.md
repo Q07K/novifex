@@ -17,8 +17,8 @@ people do not do the same work.
 
 ## Set up
 
-You need Node.js 24 and Windows 10 or 11, 64-bit. [Fork the repository](https://github.com/Q07K/novifex/fork),
-then clone your fork:
+Install the tools listed under [Build it yourself](README.md#build-it-yourself).
+[Fork the repository](https://github.com/Q07K/novifex/fork), then clone your fork:
 
 ```sh
 git clone https://github.com/YOUR-NAME/novifex.git

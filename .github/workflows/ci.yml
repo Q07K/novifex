@@ -30,7 +30,7 @@ jobs:
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: high
-          # Build tools never reach the installed app. Dependabot alerts cover them, and Electron.
+          # Build tools never reach the installed app. Dependabot alerts cover them.
           fail-on-scopes: runtime
 
   # The only check from this file that main requires. It runs even when a job above fails,

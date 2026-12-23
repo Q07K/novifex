@@ -3,8 +3,9 @@
 # Meant for throwaway CI machines.
 $ErrorActionPreference = 'Stop'
 
-$installer = @(Get-ChildItem dist -Filter '*.exe' -File)
-if ($installer.Count -ne 1) { throw "Expected one installer in dist, found $($installer.Count)." }
+$bundle = 'src-tauri/target/release/bundle/nsis'
+$installer = @(Get-ChildItem $bundle -Filter '*.exe' -File)
+if ($installer.Count -ne 1) { throw "Expected one installer in $bundle, found $($installer.Count)." }
 
 $target = Join-Path ([IO.Path]::GetTempPath()) 'novifex-smoke'
 if (Test-Path $target) { throw "$target already exists. Remove it first." }
@@ -12,7 +13,7 @@ if (Test-Path $target) { throw "$target already exists. Remove it first." }
 $setup = Start-Process $installer[0].FullName -ArgumentList '/S', "/D=$target" -Wait -PassThru
 if ($setup.ExitCode -ne 0) { throw "Installer exited with $($setup.ExitCode)." }
 
-$app = Start-Process (Join-Path $target 'Novifex.exe') -PassThru
+$app = Start-Process (Join-Path $target 'novifex.exe') -PassThru
 try {
   $deadline = (Get-Date).AddSeconds(30)
   do {
@@ -29,7 +30,7 @@ try {
   $screen = [Windows.Forms.Screen]::PrimaryScreen.Bounds
   $picture = [Drawing.Bitmap]::new($screen.Width, $screen.Height)
   [Drawing.Graphics]::FromImage($picture).CopyFromScreen($screen.Location, [Drawing.Point]::Empty, $screen.Size)
-  $picture.Save("$PWD/dist/screenshot.png")
+  $picture.Save("$PWD/src-tauri/target/screenshot.png")
 } finally {
   if (-not $app.HasExited) { $app.Kill($true); $app.WaitForExit() }
 }
@@ -37,5 +38,5 @@ try {
 $uninstaller = @(Get-ChildItem $target -Filter 'Uninstall*.exe')
 if ($uninstaller.Count -ne 1) { throw 'Uninstaller is missing.' }
 Start-Process $uninstaller[0].FullName -ArgumentList '/S', "_?=$target" -Wait
-if (Test-Path (Join-Path $target 'Novifex.exe')) { throw 'The app is still there after uninstalling.' }
+if (Test-Path (Join-Path $target 'novifex.exe')) { throw 'The app is still there after uninstalling.' }
 Write-Host 'Install, open and uninstall all worked.'

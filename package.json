@@ -11,17 +11,15 @@
   "license": "Apache-2.0",
   "author": "Novifex contributors",
   "type": "module",
-  "main": "src/main.js",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
-    "start": "electron .",
-    "test": "node --test",
-    "build": "electron-builder --win nsis --x64 --publish never"
+    "start": "tauri dev --no-dev-server",
+    "test": "node --test && cargo test --locked --manifest-path src-tauri/Cargo.toml",
+    "build": "tauri build -- --locked"
   },
   "devDependencies": {
-    "electron": "45.8.2",
-    "electron-builder": "26.18.0"
+    "@tauri-apps/cli": "2.13.1"
   }
 }
