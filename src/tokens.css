@@ -1,4 +1,4 @@
-/* Made by "npm run tokens" from design/tokens.json. Do not edit. */
+/* Made by "npm run design" from design/novifex.fig. Do not edit. */
 :root {
   color-scheme: light dark;
   --color-canvas: light-dark(#ffffff, #14161a);
@@ -72,8 +72,8 @@
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
-  --font-ui: 'Pretendard Variable', Pretendard, 'Segoe UI', 'Malgun Gothic', 'Apple SD Gothic Neo', system-ui, sans-serif;
-  --font-code: D2Coding, 'Cascadia Mono', Consolas, Menlo, 'Malgun Gothic', monospace;
+  --font-ui: 'Pretendard Variable', 'Pretendard', 'Segoe UI', 'Malgun Gothic', 'Apple SD Gothic Neo', system-ui, sans-serif;
+  --font-code: 'D2Coding', 'Cascadia Mono', Consolas, Menlo, 'Malgun Gothic', monospace;
   --text-caption: 400 12px/16px var(--font-ui);
   --text-ui: 400 14px/20px var(--font-ui);
   --text-reading: 400 14px/24px var(--font-ui);
