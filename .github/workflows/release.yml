@@ -31,7 +31,7 @@ jobs:
     needs: check
     permissions:
       contents: read
-    uses: ./.github/workflows/build.yml
+    uses: $/.github/workflows/build.yml
 
   # The jobs below hold write access, so they run no project code.
   attest:

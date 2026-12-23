@@ -1,0 +1,27 @@
+# What the installer may contain. CI checks it with cargo-deny; vulnerabilities are left to Dependabot alerts.
+# Run it yourself: cargo deny --manifest-path src-tauri/Cargo.toml check bans licenses sources
+
+[graph]
+# The only platform we ship. Crates used only on Linux or macOS are ignored.
+targets = ["x86_64-pc-windows-msvc"]
+
+[licenses]
+# All of these may ship inside an Apache-2.0 app. Adding one is a decision, not a formality.
+allow = [
+  "Apache-2.0",
+  "BSD-3-Clause",
+  "MIT",
+  "MPL-2.0",
+  "Unicode-3.0",
+  "Zlib",
+]
+
+[bans]
+# Tauri itself pulls in several versions of the same crate, and we cannot change that.
+multiple-versions = "allow"
+wildcards = "deny"
+
+[sources]
+# crates.io only.
+unknown-registry = "deny"
+unknown-git = "deny"

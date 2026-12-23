@@ -24,7 +24,7 @@ The installer is not code-signed, so Windows shows a warning when you open it.
 You need Windows 10 or 11, 64-bit, and:
 
 - [Node.js 24](https://nodejs.org/)
-- [Rust](https://rustup.rs/), the stable toolchain
+- [Rust](https://rustup.rs/). `rustup` picks the right version by itself
 - [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with
   "Desktop development with C++"
 
@@ -32,6 +32,7 @@ You need Windows 10 or 11, 64-bit, and:
 npm ci
 npm start        # open the app
 npm test         # run the tests
+npm run lint     # check the Rust style and common mistakes
 npm run build    # build the installer and print where it is
 ```
 
