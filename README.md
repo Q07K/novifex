@@ -6,3 +6,7 @@ A desktop coding agent for the models you run yourself.
 who this is for, what already exists, and whether it should be built at all.
 
 Decisions live in [`.siloroot/shared/decisions/`](.siloroot/shared/decisions/) (in Korean).
+
+## License
+
+[Apache-2.0](LICENSE)
