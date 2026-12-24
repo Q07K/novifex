@@ -47,7 +47,7 @@ If PowerShell says that running scripts is disabled, type `npm.cmd` instead of `
 2. Change one thing. Leave unrelated cleanup for another pull request. If you cannot explain the
    change in a few sentences, split it.
 3. For code, add a test that fails without your change. If a test is not practical, say why in the pull request.
-4. For code, run `npm test`, then try the change in the app.
+4. For code, run `npm test` and `npm run lint`, then try the change in the app.
 5. Open a pull request and fill in the template. Use a draft while you are still working.
 
 Nobody pushes to `main` directly, including the maintainer. Every change goes through a pull
@@ -74,7 +74,8 @@ Commits inside your branch can be named however you like.
 
 - Features without an `accepted` issue
 - Large refactors nobody asked for, or changes that only restyle code
-- New dependencies without a clear reason. Explain what it saves and what it adds
+- New dependencies without a clear reason. Explain what it saves and what it adds. CI allows only the
+  licenses in `src-tauri/deny.toml`
 - Several unrelated changes in one pull request
 - Code you cannot license under Apache-2.0
 

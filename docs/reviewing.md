@@ -22,7 +22,8 @@ Formatting and personal style are not reasons to block a change.
 - Navigation, new windows, permission handlers and custom protocols
 - Text from a model, a repository or a web page that reaches a command, a path or HTML
 - API keys and conversations: where they are stored, logged or sent
-- `.github/`, `scripts/`, `package.json`, `Cargo.toml`, both lock files, `build.rs` and `tauri.conf.json`
+- `.github/`, `scripts/`, `package.json`, `Cargo.toml`, both lock files, `build.rs`, `tauri.conf.json`,
+  `deny.toml` and `rust-toolchain.toml`
 - `AGENTS.md`. AI tools follow it as instructions
 - `.siloroot/shared/conventions/`. SiloRoot gives these files to the maintainer's AI tool as
   instructions when a session starts. Read them before you open an AI tool on the branch

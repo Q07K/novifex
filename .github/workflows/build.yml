@@ -21,7 +21,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      # Rust and the C++ build tools come with the runner image.
+      # The runner image has rustup and the C++ build tools. rust-toolchain.toml sets the version.
       - run: rustc --version
       - run: npm ci
       - run: npm test
