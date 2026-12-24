@@ -1,0 +1,11 @@
+# Groups the notes that workflows/release.yml makes from merged pull requests.
+changelog:
+  categories:
+    - title: You need to change something
+      labels: [breaking]
+    - title: Changes
+      labels: ['*']
+      exclude:
+        labels: [breaking, dependencies]
+    - title: Dependency updates
+      labels: [dependencies]

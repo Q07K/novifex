@@ -26,7 +26,8 @@ was built, and publishes a GitHub release with notes made from the merged pull r
 
 Use a version such as `0.2.0-beta.1` for a pre-release.
 
-Published releases cannot be changed. If something is wrong, release a new version.
+The files and tag of a published release cannot be changed. If something is wrong, release a new version.
+You can still correct the notes.
 
 ## If a release fails
 
