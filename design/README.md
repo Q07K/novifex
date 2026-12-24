@@ -1,16 +1,28 @@
 # Design
 
-The design system and the wireframes of Novifex live in one [OpenPencil](https://github.com/open-pencil/open-pencil)
-file, [`novifex.fig`](novifex.fig). Change them there. The app is still an empty window, so the wireframes are
-proposals to discuss, not a promise of features.
+The design system and the screens of Novifex live in one [OpenPencil](https://github.com/open-pencil/open-pencil)
+file, [`novifex.fig`](novifex.fig). Change them there. The app is still an empty window, so the screens are
+proposals to discuss, not a promise of features. Names and numbers in them are examples.
 
 | Page in the file | What it holds |
 |---|---|
 | Design system / Foundations | Type, colours, spacing and corners ([picture](previews/foundations.png)) |
 | Design system / Components | Buttons, fields, badges, a diff, an approval, a dialog ([picture](previews/components.png)) |
+| Design system / Controls | More buttons, switches, search, menus, banners ([picture](previews/controls.png)) |
+| Design system / Windows and lists | Title bar, conversation list, tabs, rows, cards, dialogs ([picture](previews/windows-and-lists.png)) |
+| Design system / Conversation | Messages, steps, message box, approvals, checks ([picture](previews/conversation-parts.png)) |
+| Design system / Code and design | Changed files, notes, picking on a page, canvas ([picture](previews/code-and-design.png)) |
 | Design system / Icons | The icons the components use |
 | Design system / Rules | How to use all of this ([text](rules.md)) |
-| Wireframes | Five screens made from the components ([picture](previews/wireframes.png)) |
+| App / 1 Start and models | Connecting, new conversation, model servers, evaluation ([picture](previews/app-1-start.png)) |
+| App / 2 Conversation | Working, approvals, context, side chat, forks, subagents ([picture](previews/app-2-conversation.png)) |
+| App / 3 Windows | Split panes, a separate window, the terminal ([picture](previews/app-3-windows.png)) |
+| App / 4 Code changes | Review, commit, worktrees ([picture](previews/app-4-code.png)) |
+| App / 5 Design | Preview, browser, canvas, checks, library, artifacts ([picture](previews/app-5-design.png)) |
+| App / 6 Extensions and settings | Extensions, permissions, memory, general ([picture](previews/app-6-settings.png)) |
+
+Each screen has one row. The first frame is the normal state. The frames to its right are other states, such as empty or
+failed. The screens are drawn in light. To see one in dark, select its frame and set the variable mode to dark.
 
 Every colour, size and font is a variable in the file. Each colour has a light and a dark value. Icon sizes, the
 reading width and the shadow of the dialog are also typed into the drawings, so change both.
@@ -28,9 +40,12 @@ OP Studio, used the same name.
 1. Change `novifex.fig` in OpenPencil and save it. If the browser downloads a copy, put that copy in place of
    `design/novifex.fig`. Values are in the **Variables** window.
    Give a size or a font the same value in light and dark.
-2. Run `npm run design`. It writes `tokens.json`, `rules.md`, the pictures and `src/tokens.css` from the file. The
-   first run downloads OpenPencil's command-line tool, which takes about 230 MB on disk. OpenPencil leaves old colours and sizes on
-   pages you did not open. The command corrects them in `novifex.fig` too, so open the file again afterwards.
+   Do not make text bolder or lighter inside a copy of a component, because step 2 undoes it. Add a state to the
+   component instead, like `Chat row/Done selected`.
+2. Run `npm run design`. It writes `tokens.json`, `rules.md`, the pictures and `src/tokens.css` from the file, and
+   takes 4 to 8 minutes. The first run also downloads OpenPencil's command-line tool, which takes about 230 MB on
+   disk. OpenPencil leaves old colours and sizes on pages you did not open. The command corrects them in
+   `novifex.fig` too, so open the file again afterwards.
 3. Run `npm test`. It checks the contrast and the 4px grid, and that you did step 2.
 4. Look at the pictures, then commit everything together.
 

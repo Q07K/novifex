@@ -12,7 +12,16 @@ const DESIGN = 'design/novifex.fig'
 const PAGES = {
   foundations: 'Design system / Foundations',
   components: 'Design system / Components',
-  wireframes: 'Wireframes',
+  controls: 'Design system / Controls',
+  'windows-and-lists': 'Design system / Windows and lists',
+  'conversation-parts': 'Design system / Conversation',
+  'code-and-design': 'Design system / Code and design',
+  'app-1-start': 'App / 1 Start and models',
+  'app-2-conversation': 'App / 2 Conversation',
+  'app-3-windows': 'App / 3 Windows',
+  'app-4-code': 'App / 4 Code changes',
+  'app-5-design': 'App / 5 Design',
+  'app-6-settings': 'App / 6 Extensions and settings',
 }
 
 // What a variable in the design file cannot hold. Change these here.
@@ -180,11 +189,15 @@ async function main() {
       file('design/rules.md'),
       `<!-- Made by "npm run design" from the Rules page in novifex.fig. Do not edit. -->\n\n# Design rules\n\n${sections.join('\n')}`,
     )
-    await Promise.all(
-      Object.entries(PAGES).map(([name, page]) =>
-        openpencil(['export', fresh, '--page', page, '--font-policy', 'strict', '-o', `design/previews/${name}.png`]),
-      ),
-    )
+    // Four at a time, because each one loads the whole file.
+    const pages = Object.entries(PAGES)
+    const exportPages = async () => {
+      for (let next; (next = pages.shift()); ) {
+        const [name, page] = next
+        await openpencil(['export', fresh, '--page', page, '--font-policy', 'strict', '-o', `design/previews/${name}.png`])
+      }
+    }
+    await Promise.all([exportPages(), exportPages(), exportPages(), exportPages()])
     if (stale) {
       await copyFile(fresh, file(DESIGN))
       console.log(`Refreshed old colours and sizes in ${DESIGN}. If it is open in OpenPencil, open it again.`)
