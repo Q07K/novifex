@@ -2,7 +2,7 @@
 type: decision
 status: 확정
 created: 2026-12-24
-related: []
+related: [shared/decisions/brand-colours.md]
 tags: [디자인, Pretendard, OpenPencil]
 ---
 
@@ -26,7 +26,7 @@ AI가 고른 것. 써 보고 바꿀 수 있음
 - 이름이 같은 두 프로젝트 가운데 `open-pencil/open-pencil`
 - 원본은 `design/novifex.fig` 하나. 색, 크기, 글꼴은 이 파일의 변수이고, 부품과 규칙도 이 파일에 있음
 - 앱의 CSS, 값 목록, 규칙 글, 그림은 `npm run design`이 원본에서 뽑음
-- 색 값과 글자 크기 단계
+- 글자 크기 단계. 색은 `shared/decisions/brand-colours.md`에서 따로 정함
 
 ## 버린 것
 
