@@ -9,6 +9,7 @@ Thanks for helping. English and Korean are both fine. 한국어로 쓰셔도 됩
 | Ask a question | Open a [discussion](https://github.com/Q07K/novifex/discussions) |
 | Report a bug | Open a [bug report](https://github.com/Q07K/novifex/issues/new/choose) |
 | Suggest a feature | Open a feature request and wait for the `accepted` label before writing code |
+| Change how it looks | Read [design/README.md](design/README.md). Discuss a new screen in an issue first |
 | Fix a bug, a typo or the docs | Open a pull request. No issue needed if the fix is small |
 | Report a security problem | Follow [SECURITY.md](SECURITY.md). Never open a public issue |
 

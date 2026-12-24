@@ -13,6 +13,9 @@
     "active": true,
     "targets": ["nsis"],
     "publisher": "Novifex contributors",
-    "icon": ["icons/icon.ico"]
+    "icon": ["icons/icon.ico"],
+    "resources": {
+      "../src/fonts/pretendard/LICENSE.txt": "licenses/Pretendard.txt"
+    }
   }
 }

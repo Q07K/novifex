@@ -29,6 +29,15 @@ Formatting and personal style are not reasons to block a change.
 CI does not start on an outside pull request until the maintainer approves the run. Read the files
 above first, then choose **Approve workflows to run**.
 
+## For visible changes
+
+- It works with the keyboard alone, and you can see what is focused.
+- Text stays readable at 200% zoom, in a narrow window, in light and dark, and in a Windows contrast theme.
+- Korean text fits. Pressing Enter while composing Korean does not send or submit.
+- Colours, type sizes, spacing and corners come from the [design system](../design/README.md).
+- If `design/novifex.fig` changed, run `npm run design` on the branch. It should change nothing. Compare the
+  pictures too, because Git cannot show what moved inside the file.
+
 ## Writing comments
 
 Start each comment with its weight, so the author knows what is required:

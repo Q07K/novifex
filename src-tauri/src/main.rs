@@ -17,6 +17,8 @@ fn main() {
                     let _ = window.set_title(&title);
                 })
                 .inner_size(960.0, 640.0)
+                .min_inner_size(480.0, 400.0)
+                .zoom_hotkeys_enabled(true)
                 .on_navigation(is_app_page)
                 .on_new_window(|_, _| NewWindowResponse::Deny)
                 .build()?;
