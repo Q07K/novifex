@@ -6,6 +6,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { commandsIn, drawnAs, fit, isPage, pathIn, pictureIn, svgIn } from '../src/chat/shown.js'
 
 const file = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8')
@@ -105,10 +106,18 @@ async function inBrowser(work, given) {
   const page = `<!doctype html><pre id="out"></pre><img src="/wait" alt=""><script type="module">
     import { drawing } from '/svg.js'
     out.textContent = JSON.stringify(await (${work})(drawing, ${JSON.stringify(given).replaceAll('<', '\\u003c')}))
+    fetch('/done')
   </script>`
+  let done
+  const wrote = new Promise((yes) => (done = yes))
   const server = createServer(async ({ url }, response) => {
-    // Edge prints the page and ends when everything is loaded, so this picture takes a while.
-    if (url === '/wait') return void setTimeout(() => response.end(), 4000)
+    // Edge prints the page and ends when everything is loaded. So this picture comes only when the result is written, which
+    // takes a slow computer long, and not before the browser had some time to reach out.
+    if (url === '/wait') {
+      await Promise.all([sleep(4000), Promise.race([wrote, sleep(60_000, null, { ref: false })])])
+      return void response.end()
+    }
+    if (url === '/done') done()
     if (url === '/svg.js') return void response.setHeader('content-type', 'text/javascript').end(await file('src/chat/svg.js'))
     response.setHeader('content-type', 'text/html').end(url === '/' ? page : '')
   })
