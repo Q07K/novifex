@@ -8,8 +8,10 @@ A desktop coding agent for the models you run yourself.
 release yet. Expect rough edges, and keep your work in git. It runs only on Windows for now.
 
 You bring a model server that speaks the OpenAI-compatible API, such as llama.cpp, vLLM, LM Studio or
-Ollama. Novifex does not come with a model, needs no account, and sends your code only to the server
-you name.
+Ollama. Novifex does not come with a model and needs no account.
+
+Novifex's own agent sends your code to the model server you name. If you hand work to Claude Code or
+Codex, or connect an MCP server, your code can go there too.
 
 ## First steps
 
