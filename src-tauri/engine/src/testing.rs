@@ -1,5 +1,6 @@
 //! Helpers for tests.
 
+use crate::exec::Folder;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -26,7 +27,8 @@ impl Temp {
                 Err(why) if why.kind() == std::io::ErrorKind::AlreadyExists => {}
                 made => {
                     made.unwrap();
-                    return Self(path);
+                    // Its real name, as a chat has it. GitHub gives the short one, `RUNNER~1`.
+                    return Self(Folder::open(&path).unwrap().root().into());
                 }
             }
         }
