@@ -1,8 +1,24 @@
+/* Shared by the whole app. A component keeps its own styles in its <style scoped>. */
 @font-face {
   font-family: 'Pretendard Variable';
   font-weight: 45 920;
   font-display: block;
   src: url('fonts/pretendard/PretendardVariable.woff2') format('woff2');
+}
+
+/* Code looks the same on every system, and a Korean letter is as wide as two others. */
+@font-face {
+  font-family: 'D2Coding';
+  font-weight: 400;
+  font-display: block;
+  src: url('fonts/d2coding/D2Coding-Regular.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'D2Coding';
+  font-weight: 700;
+  font-display: block;
+  src: url('fonts/d2coding/D2Coding-Bold.woff2') format('woff2');
 }
 
 *,
@@ -11,13 +27,15 @@
   box-sizing: border-box;
 }
 
+html,
+body,
+#app {
+  height: 100%;
+}
+
 body {
-  display: grid;
-  /* Without this, one long word makes the page wider than the window. */
-  grid-template-columns: minmax(0, 1fr);
-  min-height: 100vh;
   margin: 0;
-  place-items: center;
+  overflow: hidden;
   background: var(--color-canvas);
   color: var(--color-text);
   font: var(--text-ui);
@@ -27,21 +45,55 @@ body {
   overflow-wrap: break-word;
 }
 
-h1 {
-  margin: 0 0 var(--space-8);
-  font: var(--text-display);
-  text-wrap: balance;
+/* The person's choice in the settings. Without one, the system decides. */
+:root[data-theme='light'] {
+  color-scheme: light;
 }
 
-p {
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+figure,
+pre {
   margin: 0;
 }
 
-main {
-  width: 100%;
-  max-width: calc(var(--layout-reading) + 2 * var(--space-24));
-  padding: var(--space-24);
-  font: var(--text-reading);
+h1 {
+  font: var(--text-title);
+  text-wrap: balance;
+}
+
+h2 {
+  font: var(--text-heading);
+}
+
+h3 {
+  font: var(--text-ui);
+  font-weight: var(--weight-semibold);
+}
+
+code,
+pre,
+kbd {
+  font: var(--text-code);
+  /* With `keep-all`, WebKit would not break a long command or path after a hyphen. */
+  word-break: normal;
+}
+
+a {
+  color: var(--color-link);
+}
+
+/* The large icons of an empty page draw the line of the small ones, two thirds of 2. */
+svg.lucide[width='24'] {
+  stroke-width: 1.333;
 }
 
 /* Browsers do not pass the font and colour on to these. */
@@ -62,6 +114,231 @@ textarea {
 ::selection {
   background: var(--color-text-selection);
   color: var(--color-text);
+}
+
+/* Every engine draws its own scrollbars, and some lie over the text. Ours take the same room everywhere. */
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: var(--radius-full);
+  background: var(--color-border-control) content-box;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* With a contrast theme, the system draws them. */
+@media (forced-colors: active) {
+  * {
+    scrollbar-width: thin;
+  }
+}
+
+/* Drawn here for the same reason. */
+[type='checkbox'],
+[type='radio'] {
+  display: inline-grid;
+  flex: none;
+  place-content: center;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: var(--border-thin) solid var(--color-border-control);
+  border-radius: var(--radius-4);
+  background: var(--color-canvas);
+  appearance: none;
+}
+
+[type='radio'] {
+  border-radius: var(--radius-full);
+}
+
+[type='checkbox']:checked,
+[type='radio']:checked {
+  border-color: var(--color-accent);
+}
+
+[type='checkbox']:checked {
+  background: var(--color-accent);
+}
+
+[type='checkbox']:checked::before {
+  width: 12px;
+  height: 12px;
+  background: var(--color-on-accent);
+  /* The tick of ui/icons.js, with the line of the other icons. */
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.667' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6L10.202 15.798A1.7 1.7 0 0 1 7.798 15.798L4 12'/%3E%3C/svg%3E");
+  content: '';
+}
+
+[type='radio']:checked::before {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+  content: '';
+}
+
+[type='checkbox']:disabled,
+[type='radio']:disabled {
+  border-color: var(--color-text-disabled);
+}
+
+[type='checkbox']:disabled:checked,
+[type='radio']:disabled:checked::before {
+  background: var(--color-text-disabled);
+}
+
+[type='checkbox']:disabled:checked::before {
+  background: var(--color-canvas);
+}
+
+/* A contrast theme takes away every colour but those of the system. */
+@media (forced-colors: active) {
+  [type='checkbox']:checked::before,
+  [type='radio']:checked::before {
+    background: CanvasText;
+  }
+
+  [type='checkbox']:disabled:checked::before,
+  [type='radio']:disabled:checked::before {
+    background: GrayText;
+  }
+}
+
+/* What only one of the engines adds to a field. */
+::-webkit-inner-spin-button {
+  appearance: none;
+}
+
+::-ms-reveal {
+  display: none;
+}
+
+/* A line that unfolds has an icon in front, which turns. */
+summary {
+  list-style: none;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+details[open] > summary > .lucide-chevron-right {
+  transform: rotate(90deg);
+}
+
+/* Text fields, also the ones that components do not wrap. */
+.input {
+  width: 100%;
+  height: var(--control-medium);
+  padding: 0 var(--space-12);
+  border: 0;
+  border-radius: var(--radius-8);
+  background: var(--color-canvas);
+}
+
+.input:not(:focus-visible) {
+  outline: var(--border-thin) solid var(--color-border-control);
+  outline-offset: calc(-1 * var(--border-thin));
+}
+
+textarea.input {
+  height: auto;
+  padding: var(--space-4) var(--space-12);
+  resize: vertical;
+}
+
+.input::placeholder {
+  color: var(--color-text-muted);
+}
+
+.input:focus-visible {
+  outline-offset: -1px;
+}
+
+.input:disabled {
+  outline-color: var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text-disabled);
+}
+
+.input[aria-invalid='true']:not(:focus-visible) {
+  outline-color: var(--color-danger);
+}
+
+/* What floats has its own ground, whatever it was opened from. */
+[popover],
+dialog {
+  --button-hover: initial;
+}
+
+/* A line of a list that can be chosen. Use it on a button. */
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  width: 100%;
+  min-height: var(--control-medium);
+  padding: 0 var(--space-8);
+  border: 0;
+  border-radius: var(--radius-4);
+  background: transparent;
+  text-align: start;
+}
+
+.row:not(:focus-visible) {
+  outline: var(--border-thin) solid transparent;
+  outline-offset: calc(-1 * var(--border-thin));
+}
+
+.row:hover {
+  background: var(--color-active);
+}
+
+.row[aria-current]:not([aria-current='false']),
+.row[aria-selected='true'] {
+  background: var(--color-selected);
+  font-weight: var(--weight-semibold);
+}
+
+.row:focus-visible {
+  outline-offset: -2px;
+}
+
+.muted {
+  color: var(--color-text-muted);
+}
+
+.caption {
+  font: var(--text-caption);
+}
+
+.numbers {
+  font-variant-numeric: tabular-nums;
+}
+
+/* One line that ends with an ellipsis. */
+.clip {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* For screen readers only. */
+.unseen {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: reduce) {

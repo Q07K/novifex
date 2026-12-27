@@ -20,6 +20,8 @@ allow = [
 # Tauri itself pulls in several versions of the same crate, and we cannot change that.
 multiple-versions = "allow"
 wildcards = "deny"
+# Our own crates are not published, so they have no version to name.
+allow-wildcard-paths = true
 
 [sources]
 # crates.io only.

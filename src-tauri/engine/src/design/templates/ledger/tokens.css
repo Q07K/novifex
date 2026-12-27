@@ -1,0 +1,41 @@
+/* Ledger. Every colour has a light and a dark value. Set data-theme="light" or "dark" on <html> to force one. */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fbfcfb, #131715);
+  --surface: light-dark(#f0f3f1, #1b211e);
+  --raised: light-dark(#ffffff, #232a26);
+  --text: light-dark(#17201c, #e4eae6);
+  --muted: light-dark(#55625b, #a3b0a9);
+  --line: light-dark(#d8dfdb, #333d38);
+  --control: light-dark(#7a8780, #7f8c85);
+  --accent: light-dark(#0b6b50, #6fd0ae);
+  --accent-hover: light-dark(#07543e, #8adcbf);
+  --on-accent: light-dark(#ffffff, #06231a);
+  --accent-soft: light-dark(#dcefe7, #183a2e);
+  --good: light-dark(#1b6b35, #7bd396);
+  --warn: light-dark(#7d4e00, #e6b85c);
+  --bad: light-dark(#a92a20, #ff9f94);
+
+  --font: 'Segoe UI', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans CJK KR', system-ui, sans-serif;
+  --font-head: var(--font);
+  --font-code: 'Cascadia Mono', Consolas, Menlo, 'Malgun Gothic', monospace;
+  --text-s: 12px;
+  --text-m: 14px;
+  --text-l: 16px;
+  --text-xl: 20px;
+  --text-2xl: 24px;
+
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --space-48: 48px;
+  --radius: 4px;
+  --radius-large: 4px;
+  --control-height: 32px;
+  --shadow: none;
+}
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }

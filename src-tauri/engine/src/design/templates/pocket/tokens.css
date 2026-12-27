@@ -1,0 +1,41 @@
+/* Pocket. Every colour has a light and a dark value. Set data-theme="light" or "dark" on <html> to force one. */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#eaf0f8, #10151d);
+  --surface: light-dark(#ffffff, #1a212c);
+  --raised: light-dark(#ffffff, #232c39);
+  --text: light-dark(#15202e, #e8eef6);
+  --muted: light-dark(#4f5f73, #a5b3c5);
+  --line: light-dark(#d3deea, #2f3a49);
+  --control: light-dark(#708196, #7c8ba0);
+  --accent: light-dark(#2456c7, #9dbdff);
+  --accent-hover: light-dark(#1b45a5, #b8d0ff);
+  --on-accent: light-dark(#ffffff, #0c1c3d);
+  --accent-soft: light-dark(#dfe9fd, #22345a);
+  --good: light-dark(#186a43, #7fd9ab);
+  --warn: light-dark(#7a4d00, #f0c069);
+  --bad: light-dark(#b02a37, #ffa3aa);
+
+  --font: 'Segoe UI', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans CJK KR', system-ui, sans-serif;
+  --font-head: var(--font);
+  --font-code: 'Cascadia Mono', Consolas, Menlo, 'Malgun Gothic', monospace;
+  --text-s: 13px;
+  --text-m: 16px;
+  --text-l: 18px;
+  --text-xl: 24px;
+  --text-2xl: 32px;
+
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --space-48: 48px;
+  --radius: 12px;
+  --radius-large: 24px;
+  --control-height: 52px;
+  --shadow: 0 1px 2px light-dark(#15202e1a, #00000066), 0 8px 24px light-dark(#15202e14, #00000052);
+}
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }

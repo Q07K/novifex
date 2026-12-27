@@ -36,6 +36,8 @@ target/
 dist/
 release/
 *.tsbuildinfo
+/.dev-home/
+/.dev-project/
 
 # OS and editors
 .DS_Store

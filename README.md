@@ -4,9 +4,31 @@ English | [한국어](README.ko.md)
 
 A desktop coding agent for the models you run yourself.
 
-**Status: research.** The app is an empty window that proves the Windows build works. There is
-no release yet. We are first writing down who this is for, what already exists, and whether it
-should be built at all. It runs only on Windows for now and is not ready for real work.
+**Status: first draft.** The app works from end to end, but few people have used it and there is no
+release yet. Expect rough edges, and keep your work in git. It runs only on Windows for now.
+
+You bring a model server that speaks the OpenAI-compatible API, such as llama.cpp, vLLM, LM Studio or
+Ollama. Novifex does not come with a model and needs no account.
+
+Novifex's own agent sends your code to the model server you name. If you hand work to Claude Code or
+Codex, or connect an MCP server, your code can go there too.
+
+## First steps
+
+1. Open Novifex and give it the address of your server, for example `http://localhost:8080/v1`. It asks
+   the server for its models and checks whether the one you pick can use tools.
+2. Pick a folder and say what to do.
+3. Novifex reads and edits files in that folder by itself. It asks before it runs a command, leaves the
+   folder or opens a file that usually holds secrets. You can make it stricter or looser for each chat.
+
+**Commands are not isolated.** A command you allow can do anything your Windows account can do.
+
+The same agent runs in a terminal:
+
+```sh
+novifex run "Fix the failing test"
+novifex help
+```
 
 ## Try the current build
 
@@ -31,6 +53,7 @@ You need Windows 10 or 11, 64-bit, and:
 ```sh
 npm ci
 npm start        # open the app
+npm run dev      # open the screens in a browser, with the real engine behind them
 npm test         # run the tests
 npm run lint     # check the Rust style and common mistakes
 npm run build    # build the installer and print where it is
@@ -56,5 +79,5 @@ Issues and pull requests are welcome in English or Korean. 한국어로 남겨 �
 
 ## License
 
-[Apache-2.0](LICENSE). The bundled font, Pretendard, is under the
-[SIL Open Font License](src/fonts/pretendard/LICENSE.txt).
+[Apache-2.0](LICENSE). The bundled fonts, [Pretendard](src/fonts/pretendard/LICENSE.txt) and
+[D2Coding](src/fonts/d2coding/LICENSE.txt), are under the SIL Open Font License.

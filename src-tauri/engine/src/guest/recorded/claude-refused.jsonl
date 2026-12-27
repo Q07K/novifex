@@ -1,0 +1,8 @@
+{"type":"system","subtype":"session_state_changed","state":"running"}
+{"type":"command_lifecycle","state":"queued","command_uuid":"ours"}
+{"type":"command_lifecycle","state":"started","command_uuid":"ours"}
+{"type":"system","subtype":"init","session_id":"session"}
+{"type":"system","subtype":"informational","prevent_continuation":true,"content":"UserPromptSubmit operation blocked by hook:\n[no-keys]: no secrets please"}
+{"type":"result","subtype":"success","is_error":false,"num_turns":0,"result":"UserPromptSubmit operation blocked by hook:\n[no-keys]: no secrets please"}
+{"type":"command_lifecycle","state":"completed","command_uuid":"ours"}
+{"type":"system","subtype":"session_state_changed","state":"idle"}

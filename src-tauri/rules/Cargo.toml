@@ -1,0 +1,11 @@
+[package]
+name = "novifex-rules"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# No network, files, processes or clock in here: only decisions.
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
