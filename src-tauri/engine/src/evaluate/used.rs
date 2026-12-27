@@ -206,7 +206,7 @@ fn jobs(saved: &Saved) -> Vec<Job> {
             continue;
         }
         match line {
-            Line::Moved { server, model } => {
+            Line::Moved { server, model, .. } if (server, model) != (&now.0, &now.1) => {
                 now = (server.clone(), model.clone());
                 switched.get_or_insert(at);
             }

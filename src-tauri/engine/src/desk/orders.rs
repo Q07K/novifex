@@ -42,6 +42,7 @@ fn turn(id: u64, command: &Command) -> Turn {
             | C::Rename { chat, .. }
             | C::SetMode { chat, .. }
             | C::SetModel { chat, .. }
+            | C::SetEffort { chat, .. }
             | C::Give { chat, .. },
         ) => Turn::After(chat.clone()),
         // They may wait for a server, for git or until a chat stops, so each one is a row of its own.

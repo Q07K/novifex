@@ -491,6 +491,7 @@ impl ServerSettings {
             locks: home.join("locks"),
             pictures: crate::pictures::folder(home),
             sees: None,
+            effort: None,
             quirks: Quirks {
                 send_thinking: self.send_thinking.unwrap_or(false),
                 temperature: self

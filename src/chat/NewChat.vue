@@ -30,6 +30,8 @@ import { language } from '../words.js'
 import { isOutside } from '../models/address.js'
 import { joined, modelsWith, modes } from './choices.js'
 import Mark from '../ui/Mark.vue'
+import Level from './Level.vue'
+import { canChoose } from './levels.js'
 import MessageBox from './MessageBox.vue'
 import { othersIn } from './others.js'
 import Pick from './Pick.vue'
@@ -101,6 +103,13 @@ const usualModel = computed(() => {
 })
 const model = computed({ get: () => picked.model || joined(...usualModel.value), set: (value) => (picked.model = value) })
 const models = computed(() => modelsWith(JSON.parse(model.value)))
+/** How much the model thinks, or '' for what its server does. */
+const level = ref('')
+const hasLevels = computed(() => {
+  const [address, name] = JSON.parse(model.value)
+  const server = servers.value.find((server) => server.address === address)
+  return !guest.value && Boolean(server) && canChoose(seen[address], name, server.model)
+})
 /** How the project of the folder begins its chats. */
 const begins = computed(() => (folder.value ? projectAt(folder.value).start : {}))
 /** The person chose the worktree when asked about the others at work. */
@@ -186,7 +195,7 @@ async function start(message) {
   const pieces = copyOf(message.pieces)
   const text = textOf({ text: message.text, pieces })
   const values = { folder: folder.value, text: guest.value ? text : withBeside(text, linesOf(around.value), []), pictures: namesOf(pieces), mode: mode.value, worktree: worktree.value }
-  const ours = { server, model: name || undefined, with: wanted.value }
+  const ours = { server, model: name || undefined, effort: (hasLevels.value && level.value) || undefined, with: wanted.value }
   copying.value = worktree.value
   try {
     begun = (await ask('chat', 'start', { ...values, ...(guest.value ? { guest: guest.value } : ours) })).chat
@@ -204,6 +213,7 @@ function show() {
   // The choices were for that chat. The next one begins with the usual ones, only in the same folder.
   Object.assign(picked, { mode: '', model: '' })
   guest.value = ''
+  level.value = ''
   asked.value = false
 }
 </script>
@@ -244,6 +254,7 @@ function show() {
             <span class="where">
               <Pick v-model="guest" :label="t('worker')" :options="workers" />
               <Pick v-if="!guest" v-model="model" :label="t('model')" :options="models" :empty="t('noModel')" @open="look" />
+              <Level v-if="hasLevels" v-model="level" />
             </span>
           </template>
         </MessageBox>

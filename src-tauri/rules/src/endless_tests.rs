@@ -60,6 +60,7 @@ fn the_model_stays_when_an_earlier_message_is_sent_again() {
     c.push(Line::Moved {
         server: "http://new/v1".into(),
         model: "new".into(),
+        effort: None,
     })
     .unwrap();
     assert_eq!(c.about().model, "new");

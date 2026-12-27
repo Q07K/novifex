@@ -48,6 +48,8 @@ pub struct Probe {
     pub at_once: Option<u32>,
     /// Whether the chosen model reads pictures, if the server tells.
     pub pictures: Option<bool>,
+    /// Whether the chosen model can be told how much to think, if the server tells.
+    pub efforts: Option<bool>,
     /// Percent of the model that did not fit into the memory of the graphics card, if the server tells.
     pub outside: Option<u32>,
     /// The version of the program, if it tells.
@@ -155,6 +157,9 @@ fn look(server: &Server, patience: Duration, stop: &Stop) -> Result<Probe, Error
         probe.window = number(&props["default_generation_settings"]["n_ctx"]).or(probe.window);
         probe.at_once = number(&props["total_slots"]);
         probe.pictures = props["modalities"]["vision"].as_bool().or(probe.pictures);
+        // The text that makes a prompt out of a chat. What it does not name never reaches the model.
+        let template = props["chat_template"].as_str();
+        probe.efforts = template.map(|t| t.contains("reasoning_effort"));
         probe.version = text(&props["build_info"]);
         let loaded = props["model_path"].as_str().and_then(quant_in);
         probe.quant = loaded.or(probe.quant);
@@ -361,7 +366,7 @@ mod tests {
         assert_eq!(told(&found), (Some("0.9.1"), Some("AWQ")));
 
         let props = json!({"default_generation_settings": {"n_ctx": 8192}, "total_slots": 4,
-            "build_info": "b6000-abc", "model_path": "C:\\models\\Large-32B-UD-Q4_K_XL.gguf"});
+            "build_info": "b6000-abc", "chat_template": "{{ reasoning_effort }}", "model_path": "C:\\models\\Large-32B-UD-Q4_K_XL.gguf"});
         let llama = serve(vec![
             ("/v1/models", 200, list("llamacpp")),
             ("/props", 200, props.to_string()),
@@ -372,6 +377,7 @@ mod tests {
             (Kind::LlamaCpp, Some(8192), Some(4))
         );
         assert_eq!(told(&found), (Some("b6000-abc"), Some("Q4_K_XL")));
+        assert_eq!(found.efforts, Some(true));
 
         let running = json!({"models": [{"name": "b", "size": 100, "size_vram": 60, "context_length": 4096, "details": {"quantization_level": "Q8_0"}}]});
         let ollama = serve(vec![

@@ -14,6 +14,7 @@ pub use probe::{Kind, Probe, WEB_PAGE, find, probe};
 pub use queue::{Turn, take as take_turn};
 pub use repair::calls_in_text;
 
+use novifex_rules::record::Effort;
 use std::path::PathBuf;
 
 /// A server that speaks the OpenAI chat protocol, and the model to use on it.
@@ -31,6 +32,8 @@ pub struct Server {
     pub pictures: PathBuf,
     /// Whether the model can see pictures, if the server tells. One that cannot gets a line of text instead of each.
     pub sees: Option<bool>,
+    /// How much the model thinks. Without it, the server decides.
+    pub effort: Option<Effort>,
     pub quirks: Quirks,
 }
 

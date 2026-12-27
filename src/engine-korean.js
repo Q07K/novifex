@@ -365,6 +365,10 @@ export const sentences = {
   'There is no MCP server at this address ({status}).': '이 주소에는 MCP 서버가 없습니다({status}).',
   'It answered {status}. {text}': '서버가 오류로 답했습니다({status}). {text}',
 
+  // engine/src/drive.rs, before one of the sentences below
+  'The model does not take this thinking level. Choose another one. {why}': '이 모델은 이 생각 수준을 받지 않습니다. 다른 수준을 고르세요. {why!}',
+  'Another program works on this chat.': '다른 프로그램이 일하는 채팅입니다.',
+
   // model/src/lib.rs
   'The server address does not work: {why}': '쓸 수 없는 서버 주소입니다: {why!}',
   'No computer with the name {name} was found. Check the address and the network.': '이 이름의 컴퓨터를 찾지 못했습니다: {name}. 주소가 맞는지, 네트워크에 연결되어 있는지 확인하세요.',

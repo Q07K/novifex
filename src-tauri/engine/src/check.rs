@@ -111,6 +111,7 @@ pub fn order(desk: &Arc<Inner>, command: Command) -> Result<Answer, String> {
                     window: None,
                     at_once: None,
                     pictures: None,
+                    efforts: None,
                     reads: None,
                     writes: None,
                     findings: Vec::new(),
@@ -618,6 +619,7 @@ impl Check<'_> {
         self.report.window = found.window;
         self.report.at_once = found.at_once;
         self.report.pictures = found.pictures;
+        self.report.efforts = found.efforts;
     }
 
     fn steps(&mut self) -> Goes {

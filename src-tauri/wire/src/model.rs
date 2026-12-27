@@ -89,6 +89,9 @@ pub struct Report {
     /// Whether the model reads pictures, if the server tells.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pictures: Option<bool>,
+    /// Whether it can be told how much to think, if the server tells.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub efforts: Option<bool>,
     /// Tokens per second, reading and writing.
     pub reads: Option<f64>,
     pub writes: Option<f64>,
