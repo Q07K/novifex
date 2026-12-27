@@ -108,10 +108,7 @@ fn project_rules(folder: &Folder, limits: &Limits) -> Option<String> {
     if text.is_empty() {
         return None;
     }
-    let short = crate::tools::fit(
-        text,
-        PROJECT_RULES.max((limits.compact as usize / 2).min(65_536)),
-    );
+    let short = crate::tools::fit(text, PROJECT_RULES.max(limits.compact as usize / 2));
     Some(if short.len() < text.len() {
         let count = |text: &str| text.chars().count();
         format!(

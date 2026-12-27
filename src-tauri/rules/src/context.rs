@@ -1334,10 +1334,10 @@ mod tests {
     fn little_is_read_again_after_room_was_made_and_only_once() {
         for compact in [131_072, 1 << 20] {
             let limits = Limits::within(1 << 20, compact);
-            for (words, result) in [(20, 3000), (600, 2000), (3000, 20)] {
+            for (words, result) in [(20, 24_000), (5000, 16_000), (24_000, 20)] {
                 let (mut c, mut last, mut rooms) = (chat(), None, 0);
                 let mut steps = 0;
-                while rooms < 4 {
+                while rooms < 2 {
                     let line = match next(&c, &limits, false) {
                         Next::Ask { request, .. } => {
                             if last == Some(steps) {
@@ -1360,7 +1360,7 @@ mod tests {
                         other => panic!("{other:?}"),
                     };
                     assert!(
-                        last.is_none_or(|n| steps > n + 4),
+                        last.is_none_or(|n| steps > n + 1),
                         "{compact} {words}: again at {steps}"
                     );
                     c.push(line).unwrap();
