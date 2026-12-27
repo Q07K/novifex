@@ -855,13 +855,13 @@ fn another_model_takes_over_at_the_next_step() {
 }
 
 #[test]
-fn a_large_window_is_used_whole_but_room_is_made_earlier() {
+fn a_large_window_is_used_whole_before_room_is_made() {
     let t = Try::new(1 << 20, vec![Say::Text("Done.")]);
     let id = t.start("x", M::All);
     t.until_state(&id, State::Idle);
     let meter = t.view(&id).meter;
     let starts = (meter.window, meter.clears_at, meter.sums_at);
-    assert_eq!(starts, (1 << 20, 92_304, 108_303));
+    assert_eq!(starts, (1 << 20, 780_432, 915_706));
     // The record knows it, too, for when the chat is opened again.
     let chat = t.desk.inner().room(&id).unwrap().chat();
     let again = crate::show::meter(&chat);

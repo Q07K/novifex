@@ -13,7 +13,7 @@ import { lookAt, SAVED, saveServers, seek, seen, sorted, trouble } from './check
 import { ChevronRight } from '../ui/icons.js'
 import Select from '../ui/Select.vue'
 import Findings from './Findings.vue'
-import { COMPACT, readExtra, startsAt, usedWindow, windowFits } from './values.js'
+import { readExtra, startsAt, usedWindow, windowFits } from './values.js'
 import WindowField from './WindowField.vue'
 
 const props = defineProps({ server: { type: Object, required: true } })
@@ -41,8 +41,9 @@ const t = words({
     at_once_bad: 'A whole number from 1 to 64.',
     special: 'For special cases',
     compact: 'Size at which chats are shortened, in tokens',
-    compact_hint: 'From about {clears} tokens on, older results are left out, and from about {sums} on, older messages are summarised. With a larger number the model remembers more word for word, but needs longer when it has to read the chat again.',
+    compact_hint: 'From about {clears} tokens on, older results are left out, and from about {sums} on, older messages are summarised. Empty: only when the context is nearly full. With a smaller number that happens more often, and each time the model has to read a part of the chat again.',
     compact_most: 'This is more than the context, so the context counts.',
+    compact_empty: 'Automatic',
     compact_bad: 'A whole number from 4,096 to 10,000,000.',
     temperature: 'Temperature',
     temperature_hint: 'How freely the model picks its words: low is steady, high is varied. Leave it empty if the maker of the model names no value.',
@@ -81,8 +82,9 @@ const t = words({
     at_once_bad: '1부터 64까지의 정수를 넣으세요.',
     special: '특별한 경우에만',
     compact: '채팅을 줄이는 기준 크기(토큰)',
-    compact_hint: '약 {clears}토큰부터 오래된 결과를 덜어 내고, 약 {sums}토큰부터 앞 대화를 요약합니다. 크게 하면 원문을 더 오래 기억하지만, 채팅을 다시 읽어야 할 때 더 오래 걸립니다.',
+    compact_hint: '약 {clears}토큰부터 오래된 결과를 덜어 내고, 약 {sums}토큰부터 앞 대화를 요약합니다. 비워 두면 컨텍스트가 거의 찼을 때만 줄입니다. 작게 하면 더 자주 줄이고, 줄일 때마다 모델이 채팅의 일부를 다시 읽습니다.',
     compact_most: '컨텍스트보다 큰 수라서 컨텍스트 크기에 맞춥니다.',
+    compact_empty: '자동',
     compact_bad: '4,096부터 10,000,000까지의 정수를 넣으세요.',
     temperature: '온도',
     temperature_hint: '모델이 낱말을 얼마나 자유롭게 고르는지 정합니다. 낮으면 한결같고 높으면 다양합니다. 모델 만든 곳이 권하는 값이 없으면 비워 두세요.',
@@ -238,7 +240,7 @@ async function submit() {
       <summary><ChevronRight :size="16" aria-hidden="true" />{{ t('special') }}</summary>
       <div class="special">
         <Field v-slot="{ id, invalid, described }" :label="t('compact')" :hint="compactHint" :error="errors.compact">
-          <input :id="id" v-model.number="draft.compact" class="input numbers short" type="number" min="4096" step="1024" :placeholder="number(COMPACT)" :aria-invalid="invalid" :aria-describedby="described" />
+          <input :id="id" v-model.number="draft.compact" class="input numbers short" type="number" min="4096" step="1024" :placeholder="t('compact_empty')" :aria-invalid="invalid" :aria-describedby="described" />
         </Field>
         <Field v-slot="{ id, invalid, described }" :label="t('temperature')" :hint="t('temperature_hint')" :error="errors.temperature">
           <input :id="id" v-model.number="draft.temperature" class="input numbers short" type="number" min="0" max="2" step="0.1" :placeholder="t('temperature_empty')" :aria-invalid="invalid" :aria-describedby="described" />

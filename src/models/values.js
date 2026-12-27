@@ -6,12 +6,9 @@ export function usedWindow(wanted, found) {
   return wanted || found || 8192
 }
 
-/** settings.rs: from which size on chats are shortened, unless the person says otherwise. */
-export const COMPACT = 131072
-
-/** context.rs: the tokens at which older results go and older messages are summed up. */
+/** context.rs: the tokens at which older results go and older messages are summed up. `compact`: the person wants it earlier. */
 export function startsAt(window, compact) {
-  const size = Math.min(window, compact || COMPACT)
+  const size = Math.min(window, compact || window)
   const usable = size - Math.min(Math.floor(size / 4), 8000)
   return { clears: Math.floor(usable * 0.75), sums: Math.floor(usable * 0.88) }
 }
