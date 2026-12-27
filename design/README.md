@@ -49,6 +49,6 @@ OpenPencil variable cannot hold them. The components are drawings. The app does 
 ## License
 
 Design files are under [Apache-2.0](../LICENSE), like the code. The icons are from Lucide, under the
-[ISC and MIT licenses](LICENSE-lucide.txt). Pretendard is under the
-[SIL Open Font License](../src/fonts/pretendard/LICENSE.txt). Do not add an icon, font or picture without a
+[ISC and MIT licenses](LICENSE-lucide.txt). [Pretendard](../src/fonts/pretendard/LICENSE.txt)
+and [D2Coding](../src/fonts/d2coding/LICENSE.txt) are under the SIL Open Font License. Do not add an icon, font or picture without a
 license that allows this.

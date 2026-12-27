@@ -17,7 +17,8 @@ Only the latest release gets fixes. There is no release yet, so for now that mea
 
 ## What counts
 
-The app is an empty shell today, so most of this describes what we will hold it to.
+The app asks before it runs a command, but it does not isolate commands. A command the user allowed can do
+anything the user's Windows account can do.
 
 **In scope**
 

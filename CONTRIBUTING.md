@@ -40,6 +40,23 @@ npm start
 
 If PowerShell says that running scripts is disabled, type `npm.cmd` instead of `npm`.
 
+## Find your way around
+
+The app and the command line program share one engine. The app starts `novifex serve` and exchanges JSON
+lines with it, so everything the app can do goes through the messages in `wire`.
+
+| Folder | What it does | May use |
+|---|---|---|
+| `src-tauri/rules` | Decisions without files or network: what to ask, when to shorten a chat | nothing of ours |
+| `src-tauri/model` | Talks to the model server | `rules` |
+| `src-tauri/engine` | Chats, tools, files and settings. Only `Desk` is public | `rules`, `model`, `wire` |
+| `src-tauri/wire` | The messages between the engine and its users | nothing of ours |
+| `src-tauri/cli` | The program `novifex` | `engine`, `wire` |
+| `src-tauri/src` | The window. It passes messages on and knows nothing about models | `wire` |
+| `src` | The screens, in Vue | the messages in `wire` |
+
+`npm run fake-model` starts a model server that follows a script. Use it to try the app without a model.
+
 ## Make a change
 
 1. Branch from an up-to-date `main`. Name the branch after the change, such as
