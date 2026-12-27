@@ -10,12 +10,16 @@ use novifex_rules::context;
 use novifex_rules::record::{Chat, Line};
 use novifex_rules::title;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Room for a model that thinks before it answers.
 const AT_MOST: u32 = 1000;
+
+/// New work waits this long for a title that is being written, which mostly takes a few seconds. A server whose request
+/// was stopped may have to read the whole chat again for the next one, and that can take minutes.
+const PATIENCE: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 10 });
 
 /// The chats that wait for a title.
 #[derive(Default)]
@@ -23,6 +27,24 @@ pub struct Titles {
     /// Only for a program that stays open. One that does a single piece of work ends right after it.
     on: AtomicBool,
     waiting: Mutex<HashMap<String, Stop>>,
+    /// How many of them the model is asked for right now.
+    asking: AtomicU32,
+}
+
+/// Counts one request until it is over, however it ends.
+struct Asking<'a>(&'a AtomicU32);
+
+impl<'a> Asking<'a> {
+    fn new(count: &'a AtomicU32) -> Self {
+        count.fetch_add(1, Ordering::SeqCst);
+        Self(count)
+    }
+}
+
+impl Drop for Asking<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 impl Titles {
@@ -31,8 +53,19 @@ impl Titles {
         self.step_back();
     }
 
-    /// Somebody needs the model. The titles are tried again later.
-    pub fn step_back(&self) {
+    /// Somebody needs the model and is already at work, so no other title begins. One that takes too long is stopped and
+    /// tried again later.
+    pub fn make_way(&self, stop: &Stop) {
+        let start = Instant::now();
+        while self.asking.load(Ordering::SeqCst) > 0 && !stop.pressed() {
+            if start.elapsed() > PATIENCE {
+                return self.step_back();
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    fn step_back(&self) {
         self.waiting().values().for_each(Stop::press);
     }
 
@@ -70,7 +103,8 @@ impl Inner {
             if !self.titles.on.load(Ordering::Relaxed) || !title::is_missing(&chat) {
                 return;
             }
-            // Work that began before the new stop was in its place could not press it.
+            let _asking = Asking::new(&self.titles.asking);
+            // Work that began before this was counted does not wait for it.
             if self.is_busy() {
                 continue;
             }

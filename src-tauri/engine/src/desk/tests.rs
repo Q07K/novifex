@@ -782,6 +782,48 @@ fn a_new_chat_gets_a_title_and_new_work_goes_first() {
     assert_eq!(spent(&t.desk.inner().room(&id).unwrap().chat()), [1000]);
 }
 
+/// A server whose request was stopped may read the whole chat again.
+#[test]
+fn a_message_waits_for_a_title_that_is_nearly_there() {
+    let replies = vec![
+        Say::Text("Done."),
+        Say::Late("Fix the login"),
+        Say::Text("Done again."),
+    ];
+    let t = Try::new(32768, replies);
+    let hello = Command::Hello {
+        app: "test".into(),
+        version: VERSION,
+    };
+    t.desk.order(hello).unwrap();
+    let id = t.start("The login is broken", M::Ask);
+    t.until_state(&id, State::Idle);
+    let since = Instant::now();
+    while t.model.seen.lock().unwrap().len() < 2 {
+        assert!(since.elapsed() < Duration::from_secs(20));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let send = C::Send {
+        chat: id.clone(),
+        text: "And the logout".into(),
+        when: When::After,
+        seen: None,
+        pictures: Vec::new(),
+    };
+    t.chat(send).unwrap();
+    // The person sees the message at once, and the model gets it after the title.
+    let shown =
+        |i: &chat::Item| matches!(&i.what, What::Said { text, .. } if text == "And the logout");
+    assert!(t.view(&id).items.iter().any(shown));
+    assert_eq!(t.model.seen.lock().unwrap().len(), 2);
+    t.until(|e| {
+        matches!(e, Event::Chat(chat::Event::Card(c)) if c.title == "Fix the login" && c.state == State::Idle)
+            .then_some(())
+    });
+    // The title was not asked for twice.
+    assert_eq!(t.model.seen.lock().unwrap().len(), 3);
+}
+
 #[test]
 fn a_title_by_another_model_says_nothing_about_the_speed_of_this_one() {
     let t = Try::new(32768, vec![Say::Text("Done."), Say::Text("Fix the login")]);

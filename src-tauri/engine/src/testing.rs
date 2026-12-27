@@ -79,6 +79,8 @@ pub struct FakeModel {
 #[derive(Clone, Debug)]
 pub enum Say {
     Text(&'static str),
+    /// Says it after a moment.
+    Late(&'static str),
     /// Reaches the length limit after these words.
     Cut(&'static str),
     /// Tool name and arguments, one or more.
@@ -162,7 +164,15 @@ fn answer(mut stream: TcpStream, say: Say) {
             json!({"choices": [{"index": 0, "delta": delta, "finish_reason": end}]})
         )
     };
+    let say = match say {
+        Say::Late(text) => {
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            Say::Text(text)
+        }
+        other => other,
+    };
     let events = match say {
+        Say::Late(_) => unreachable!(),
         Say::Text(text) => {
             event(json!({"content": text}), Value::Null) + &event(json!({}), json!("stop"))
         }
