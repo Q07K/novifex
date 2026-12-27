@@ -1,0 +1,12 @@
+/*
+ * The bar below the tabs. The colour of the shown tab, `--tint`, spreads from where that tab is (see layout/spread.js): to each
+ * side of its middle 0.96 of its width and 72px more, and it is gone at the foot of the bar. No line lies above or below.
+ */
+.spread {
+  --reach: calc(var(--shown-w, 0px) * 1.92 + 144px);
+  background:
+    linear-gradient(transparent 12px, var(--color-canvas) 48px),
+    linear-gradient(90deg, transparent, var(--tint) calc(24% + 37.5px), var(--tint) calc(76% - 37.5px), transparent) no-repeat
+      calc(var(--shown-x, -9999px) - var(--reach) / 2) 0 / var(--reach) 48px,
+    var(--color-canvas);
+}

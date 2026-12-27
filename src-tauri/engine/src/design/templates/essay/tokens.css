@@ -1,0 +1,42 @@
+/* Essay. Every colour has a light and a dark value. Set data-theme="light" or "dark" on <html> to force one. */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#ffffff, #17181a);
+  --surface: light-dark(#f4f4f2, #202225);
+  --raised: light-dark(#ffffff, #26282c);
+  --text: light-dark(#1a1a1a, #e6e5e1);
+  --muted: light-dark(#5e5e5a, #a9a8a2);
+  --line: light-dark(#dcdcd7, #3a3c40);
+  --control: light-dark(#82827c, #85847e);
+  --accent: light-dark(#a3221f, #f0a097);
+  --accent-hover: light-dark(#7f1715, #f7bbb4);
+  --on-accent: light-dark(#ffffff, #33100d);
+  --accent-soft: light-dark(#f8e9e7, #3b2321);
+  --good: light-dark(#2a6a3b, #8bd09c);
+  --warn: light-dark(#7a5200, #e2bb6a);
+  --bad: light-dark(#a3221f, #f0a097);
+
+  --font: 'Segoe UI', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans CJK KR', system-ui, sans-serif;
+  --font-head: Georgia, 'Nanum Myeongjo', AppleMyungjo, Batang, 'Noto Serif CJK KR', serif;
+  --font-code: 'Cascadia Mono', Consolas, Menlo, 'Malgun Gothic', monospace;
+  --text-s: 14px;
+  --text-m: 17px;
+  --text-l: 20px;
+  --text-xl: 28px;
+  --text-2xl: 44px;
+
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --space-48: 48px;
+  --space-80: 80px;
+  --radius: 0;
+  --radius-large: 0;
+  --control-height: 44px;
+  --shadow: none;
+}
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }

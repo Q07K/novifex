@@ -1,0 +1,27 @@
+<!doctype html>
+<title>From outside</title>
+<img src="/wait?" alt="">
+<script>
+  // Used by the tests of browser.rs. PORT is the one of a server on this computer that must not hear of this page.
+  const add = (tag, more) => document.body.appendChild(Object.assign(document.createElement(tag), more))
+  addEventListener('DOMContentLoaded', () => {
+    for (const [name, host] of Object.entries({ ip: '127.0.0.1', local: 'localhost', name: 'near.test' })) {
+      const to = `http://${host}:PORT/${name}-`
+      fetch(`${to}fetch`, { mode: 'no-cors' }).catch(() => {})
+      navigator.sendBeacon(`${to}beacon`, 'x')
+      add('img', { src: `${to}image` })
+      add('img', { src: `/to?${to}redirect` })
+      add('script', { src: `${to}script` })
+      add('link', { rel: 'preconnect', href: to })
+      add('link', { rel: 'prefetch', href: `${to}prefetch` })
+      add('iframe', { src: `${to}frame` })
+      add('iframe', { src: `/to?${to}frame-redirect` })
+      add('iframe', { name })
+      add('form', { action: `${to}form`, method: 'post', target: name }).submit()
+      new WebSocket(`${to.replace('http', 'ws')}socket`)
+      new EventSource(`${to}events`)
+      new Worker(URL.createObjectURL(new Blob([`fetch('${to}worker', { mode: 'no-cors' })`])))
+    }
+    document.body.append('tried ', 'everything')
+  })
+</script>

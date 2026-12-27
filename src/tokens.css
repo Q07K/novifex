@@ -21,11 +21,11 @@
   --color-focus: light-dark(#35577e, #98b8da);
   --color-info: light-dark(#35577e, #98b8da);
   --color-info-subtle: light-dark(#e6f0fb, #192837);
-  --color-success: light-dark(#176b39, #62cd8b);
+  --color-success: light-dark(#436d52, #93c5a5);
   --color-success-subtle: light-dark(#e3f5e9, #12291c);
-  --color-warning: light-dark(#7f5000, #e5b454);
+  --color-warning: light-dark(#7e5e36, #dcc091);
   --color-warning-subtle: light-dark(#fdf0d5, #2e2410);
-  --color-danger: light-dark(#b3261e, #ff9d94);
+  --color-danger: light-dark(#97504d, #e29c97);
   --color-danger-subtle: light-dark(#fdeaea, #361816);
   --color-danger-solid: light-dark(#c2291f, #ff9d94);
   --color-danger-solid-hover: light-dark(#a5231a, #ffb3ac);
@@ -38,6 +38,9 @@
   --color-text-selection: light-dark(#decebc, #5b4d3e);
   --color-scrim: light-dark(#00000066, #00000099);
   --color-shadow: light-dark(#1018281f, #00000080);
+  --color-warning-mark: light-dark(#d2a061, #d4ba8e);
+  --color-danger-mark: light-dark(#d47c77, #d5908b);
+  --color-neutral-mark: light-dark(#98928c, #837c75);
   --space-0: 0px;
   --space-4: 4px;
   --space-8: 8px;

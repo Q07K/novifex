@@ -42,13 +42,14 @@ tags: [화면, 디자인, OpenPencil]
 
 ## 앱 코드의 이름과 맞추기
 
-앱을 만드는 쪽은 `src/ui`의 이름을 쓸 예정(아직 저장소에 없음). 디자인의 이름과 이렇게 이어짐.
+앱의 부품은 `src/ui`에 있음. 디자인의 이름과 이렇게 이어짐. 디자인에만 있는 부품도 있음.
 
 | `src/ui` | 디자인 파일의 컴포넌트 |
 | --- | --- |
 | Button | Button/Primary, Secondary, Danger, Ghost, Icon, Small. 아이콘만 있으면 Icon button |
-| Field | Input, Select, Search field, Text area |
-| Check | Checkbox, Radio, Switch |
+| Field | Input, Text area처럼 이름표가 붙는 입력칸 |
+| Select | Select |
+| Check | Checkbox |
 | Badge | Badge. 아이콘과 낱말만. 배경 없음 |
 | Banner | Banner/Info, Success, Warning, Error. 테두리 없음 |
 | Dialog | Dialog, Dialog shell |

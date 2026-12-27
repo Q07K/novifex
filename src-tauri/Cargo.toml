@@ -1,13 +1,78 @@
-[package]
-name = "novifex"
-# The app version lives in package.json. tauri.conf.json reads it from there.
+[workspace]
+members = ["rules", "model", "engine", "wire", "cli"]
+default-members = [".", "rules", "model", "engine", "wire", "cli"]
+
+[workspace.package]
+# The version people see lives in package.json. tauri.conf.json reads it from there.
 version = "0.0.0"
 edition = "2024"
 license = "Apache-2.0"
 publish = false
 
+[workspace.dependencies]
+novifex-rules = { path = "rules" }
+novifex-model = { path = "model" }
+novifex-engine = { path = "engine" }
+novifex-wire = { path = "wire" }
+ignore = "0.4"
+native-tls = "0.2"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+windows-sys = "0.61"
+
+[package]
+# "novifex" is the command line program. Two programs with one name would overwrite each other.
+name = "novifex-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+novifex-rules.workspace = true
+novifex-wire.workspace = true
+rfd = { version = "0.18", default-features = false }
+serde.workspace = true
+serde_json.workspace = true
+# "unstable" lets one window hold the page of the app and the page of its browser.
+tauri = { version = "2", features = ["unstable"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The same dialogs as the window itself has, so nothing else has to be installed.
+rfd = { version = "0.18", default-features = false, features = ["gtk3"] }
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = "0.62"
+windows-sys = { workspace = true, features = [
+    "Wdk_System_SystemServices",
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_Storage_Xps",
+    "Win32_System_Console",
+    "Win32_System_DataExchange",
+    "Win32_System_JobObjects",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Pipes",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+# The app holds its screens in compressed form. Without this, compressing them takes minutes, because Cargo does not
+# optimize what only runs during the build.
+[profile.release.package]
+alloc-no-stdlib.opt-level = 3
+alloc-stdlib.opt-level = 3
+brotli.opt-level = 3
+tauri-codegen.opt-level = 3

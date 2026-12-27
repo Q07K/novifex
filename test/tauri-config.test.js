@@ -15,6 +15,16 @@ test('the page is given no way to call Rust', async () => {
 
 test('the page blocks every source it does not need', async () => {
   const html = await readFile(file('src/index.html'), 'utf8')
-  assert.match(html, /default-src 'none'/)
-  assert.doesNotMatch(html, /unsafe-|https?:/)
+  const rule = (name) => new RegExp(`${name} ([^;"]*)`).exec(html)?.[1].split(' ')
+  assert.deepEqual(rule('default-src'), ["'none'"])
+  // Only our own files run. The canvas needs WebAssembly, which cannot start other scripts.
+  assert.deepEqual(rule('script-src'), ["'self'", "'wasm-unsafe-eval'"])
+  // Nothing is fetched from the web. These two addresses are the way to our own Rust code.
+  assert.deepEqual(rule('connect-src'), ["'self'", 'ipc:', 'http://ipc.localhost'])
+  assert.deepEqual(rule('frame-src'), ["'self'"])
+})
+
+test('the screens and the engine speak the same version', async () => {
+  const number = async (path, sign) => sign.exec(await readFile(file(path), 'utf8'))[1]
+  assert.equal(await number('src/engine.js', /VERSION = (\d+)/), await number('src-tauri/wire/src/lib.rs', /VERSION: u32 = (\d+)/))
 })

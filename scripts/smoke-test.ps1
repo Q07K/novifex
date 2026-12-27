@@ -13,7 +13,7 @@ if (Test-Path $target) { throw "$target already exists. Remove it first." }
 $setup = Start-Process $installer[0].FullName -ArgumentList '/S', "/D=$target" -Wait -PassThru
 if ($setup.ExitCode -ne 0) { throw "Installer exited with $($setup.ExitCode)." }
 
-$app = Start-Process (Join-Path $target 'novifex.exe') -PassThru
+$app = Start-Process (Join-Path $target 'novifex-desktop.exe') -PassThru
 try {
   $deadline = (Get-Date).AddSeconds(30)
   do {
@@ -38,5 +38,7 @@ try {
 $uninstaller = @(Get-ChildItem $target -Filter 'Uninstall*.exe')
 if ($uninstaller.Count -ne 1) { throw 'Uninstaller is missing.' }
 Start-Process $uninstaller[0].FullName -ArgumentList '/S', "_?=$target" -Wait
-if (Test-Path (Join-Path $target 'novifex.exe')) { throw 'The app is still there after uninstalling.' }
+foreach ($name in 'novifex.exe', 'novifex-desktop.exe') {
+  if (Test-Path (Join-Path $target $name)) { throw "$name is still there after uninstalling." }
+}
 Write-Host 'Install, open and uninstall all worked.'

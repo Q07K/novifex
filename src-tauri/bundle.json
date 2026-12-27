@@ -1,0 +1,10 @@
+{
+  "bundle": {
+    "resources": {
+      "target/release/novifex.exe": "novifex.exe",
+      "target/licenses.txt": "licenses/others.txt",
+      "../src/fonts/pretendard/LICENSE.txt": "licenses/Pretendard.txt",
+      "../src/fonts/d2coding/LICENSE.txt": "licenses/D2Coding.txt"
+    }
+  }
+}

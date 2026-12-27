@@ -1,0 +1,96 @@
+<!doctype html>
+<!--
+  Shows a page that a model wrote. Such a page may try anything, so three things hold it back:
+
+  1. The app loads this file with sandbox="allow-scripts" and nothing else. So neither this file nor the page inside
+     has an origin: no storage, no way into the app, no pop-ups, no downloads. Never add "allow-same-origin".
+  2. The policy below also holds for the page inside. "frame-src 'none'" keeps that page from going to an address.
+  3. A few ways to the network obey no policy, such as WebRTC and <link rel="prerender">. `guard` runs in the page
+     before anything else and takes them away.
+
+  test/frame.test.js tries to break out. This file is in the public folder so that it ships byte for byte.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; frame-src 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types default"
+    />
+    <meta http-equiv="x-dns-prefetch-control" content="off" />
+    <title>Preview</title>
+    <style>
+      html,
+      body,
+      iframe {
+        display: block;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        border: 0;
+        color-scheme: inherit;
+      }
+    </style>
+  </head>
+  <body>
+    <script>
+      // Elements that can load something or start a page without our guard get a name that means nothing.
+      const harmless = (text) =>
+        text.replace(/<([\/!]?(?:[^\s<>\/]*:)?)(link|iframe|frame|frameset|object|embed|portal|fencedframe|entity)(?![\w-])/gi, '<$1no-$2')
+
+      const guard = (harmless) => {
+        const { apply, deleteProperty, ownKeys } = Reflect
+        for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'XSLTProcessor', 'chrome']) deleteProperty(window, name)
+
+        // Every text that becomes HTML passes here. The other ways to do that do not ask, so they go.
+        trustedTypes.createPolicy('default', { createHTML: (text) => harmless(text), createScript: (text) => text, createScriptURL: (text) => text })
+        const keep = ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'getHTML']
+        for (const holder of [Element.prototype, ShadowRoot.prototype, Document.prototype, Document])
+          for (const name of ownKeys(holder)) if (/HTML|^write/.test(String(name)) && !keep.includes(name)) deleteProperty(holder, name)
+        Document.prototype.write = Document.prototype.writeln = function (...text) {
+          this.currentScript?.insertAdjacentHTML('beforebegin', text.join(''))
+        }
+
+        for (const [how, place] of [['createElement', 0], ['createElementNS', 1]]) {
+          const make = Document.prototype[how]
+          Document.prototype[how] = function (...given) {
+            given[place] = harmless(`<${given[place]}`).slice(1)
+            return apply(make, this, given)
+          }
+        }
+        // "extends" would let a page build a link with a class of its own.
+        const define = CustomElementRegistry.prototype.define
+        CustomElementRegistry.prototype.define = function (name, type) {
+          return apply(define, this, [name, type])
+        }
+        // The page must not change what the lines above rely on.
+        Object.freeze(RegExp.prototype)
+        Object.freeze(String.prototype)
+      }
+
+      trustedTypes.createPolicy('default', { createHTML: (text) => text })
+      const page = document.createElement('iframe')
+      page.sandbox = 'allow-scripts'
+      const start = `<meta http-equiv="x-dns-prefetch-control" content="off"><script>(${guard})(${harmless});document.currentScript.remove()</` + 'script>'
+
+      // A second "load" means that the page went away. All that can come then is an error page of the browser.
+      let fresh = false
+      page.onload = () => {
+        parent.postMessage(fresh ? { loaded: true } : { left: true }, '*')
+        fresh = false
+      }
+
+      // The app sends { page: html } for each new page, and everything else is for the page inside.
+      addEventListener('message', ({ source, data }) => {
+        if (source === page.contentWindow && source) parent.postMessage(data, '*')
+        else if (source !== parent) return
+        else if (typeof data?.page === 'string') {
+          fresh = true
+          page.srcdoc = start + harmless(data.page)
+          document.body.append(page)
+        } else page.contentWindow?.postMessage(data, '*')
+      })
+      parent.postMessage({ ready: true }, '*')
+    </script>
+  </body>
+</html>

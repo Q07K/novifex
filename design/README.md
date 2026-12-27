@@ -1,8 +1,8 @@
 # Design
 
 The design system and the screens of Novifex live in one [OpenPencil](https://github.com/open-pencil/open-pencil)
-file, [`novifex.fig`](novifex.fig). Change them there. The app is still an empty window, so the screens are
-proposals to discuss, not a promise of features. Names and numbers in them are examples.
+file, [`novifex.fig`](novifex.fig). Change them there. The app does not follow every
+screen yet, so the screens are proposals to discuss, not a promise of features. Names and numbers in them are examples.
 
 | Page in the file | What it holds |
 |---|---|
@@ -64,6 +64,6 @@ OpenPencil variable cannot hold them. The components are drawings. The app does 
 ## License
 
 Design files are under [Apache-2.0](../LICENSE), like the code. The icons are from Lucide, under the
-[ISC and MIT licenses](LICENSE-lucide.txt). Pretendard is under the
-[SIL Open Font License](../src/fonts/pretendard/LICENSE.txt). Do not add an icon, font or picture without a
+[ISC and MIT licenses](LICENSE-lucide.txt). [Pretendard](../src/fonts/pretendard/LICENSE.txt)
+and [D2Coding](../src/fonts/d2coding/LICENSE.txt) are under the SIL Open Font License. Do not add an icon, font or picture without a
 license that allows this.

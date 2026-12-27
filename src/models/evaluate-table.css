@@ -1,0 +1,123 @@
+/* A table with one row for each model that opens. In a narrow pane each row becomes a block with named values. */
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th {
+  padding: var(--space-8);
+  color: var(--color-text-muted);
+  font: var(--text-caption);
+  font-weight: var(--weight-medium);
+  text-align: start;
+  white-space: nowrap;
+}
+
+th[title] {
+  text-decoration: underline dotted;
+  text-underline-offset: 4px;
+}
+
+.model {
+  border-top: var(--border-thin) solid var(--color-border);
+}
+
+td {
+  padding: var(--space-8);
+  vertical-align: middle;
+}
+
+.pick {
+  width: 56px;
+}
+
+.name {
+  width: 32%;
+  max-width: 0;
+  padding: var(--space-4) 0;
+}
+
+.name .row {
+  min-height: 48px;
+}
+
+.name .row > svg {
+  flex: none;
+}
+
+.text {
+  display: grid;
+  min-width: 0;
+}
+
+.title {
+  font-weight: var(--weight-medium);
+}
+
+.more {
+  padding: 0;
+}
+
+/* Too narrow for columns: each model becomes a block with named values. */
+@container (width < 760px) {
+  table,
+  tbody,
+  tr,
+  td {
+    display: block;
+  }
+
+  thead {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  .model {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: var(--space-8) 0;
+  }
+
+  .model > td {
+    display: grid;
+    grid-template-columns: 144px minmax(0, 1fr);
+    grid-column: 1 / -1;
+    column-gap: var(--space-8);
+    padding: var(--space-4) var(--space-8);
+  }
+
+  .model > td::before {
+    content: attr(data-label);
+    color: var(--color-text-muted);
+  }
+
+  .model > td > :nth-child(2) {
+    grid-column: 2;
+  }
+
+  .model > .pick {
+    display: block;
+    grid-column: 1;
+    align-self: center;
+    width: auto;
+  }
+
+  .model > .pick::before,
+  .model > .name::before {
+    content: none;
+  }
+
+  .model > .name {
+    display: block;
+    width: auto;
+    max-width: none;
+    padding: 0;
+  }
+
+  .model > .pick + .name {
+    grid-column: 2;
+  }
+}
