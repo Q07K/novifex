@@ -107,11 +107,20 @@ pub fn show_quietly(window: &WebviewWindow) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Whether a window is the one that a person sees at this point. That can also be one of another program.
-pub fn seen_at(x: i32, y: i32) -> impl Fn(&Window) -> bool {
+/// Whether a window only hears of the mouse on another one when no button is down any more.
+pub fn hears_late() -> bool {
+    false
+}
+
+/// The place of this point inside a window, if the window is the one that a person sees there. That can also be one of
+/// another program.
+pub fn seen_at(x: i32, y: i32) -> impl Fn(&Window) -> Option<(i32, i32)> {
     // SAFETY: both only look something up, and both accept a window that is gone.
     let top = unsafe { GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT) };
-    move |window| window.hwnd().is_ok_and(|hwnd| hwnd.0 == top)
+    move |window| {
+        let page = window.inner_position().ok()?;
+        (window.hwnd().ok()?.0 == top).then_some((x - page.x, y - page.y))
+    }
 }
 
 /// Where the mouse is, in physical pixels, and whether its main button is down.

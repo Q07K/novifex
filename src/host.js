@@ -63,9 +63,9 @@ export const keepPage = async (page) => (inApp ? invoke('keep_page', { page }) :
 
 /**
  * Where the mouse is, in physical pixels, and what is there: {x, y, scale, window}. `window` is {label, x, y} if another
- * window of the app is under the mouse, with the place inside its page, or null. A page only knows logical pixels, and
- * these are not reliable across screens with different scales. So the app looks for itself, and `screenX` and `screenY`
- * are only used in a browser.
+ * window of the app is under the mouse, with the place inside its page, or null. If `late` is set, that is only known once
+ * the button is up. A page only knows logical pixels, and these are not reliable across screens with different scales. So
+ * the app looks for itself, and `screenX` and `screenY` are only used in a browser.
  */
 export async function windowAt(screenX, screenY) {
   // The app itself only takes them in tests.

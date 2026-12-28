@@ -13,7 +13,7 @@ pub use native::mouse;
 
 use crate::engine::Engine;
 use crate::{frame, places};
-use native::{offline, seen_at, show_quietly};
+use native::{hears_late, offline, seen_at, show_quietly};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard};
@@ -325,6 +325,8 @@ pub struct Mouse {
     scale: f64,
     /// Another window of the app, if a person sees it under the mouse.
     window: Option<Under>,
+    /// While a button is down, nobody can say whether there is one.
+    late: bool,
 }
 
 #[derive(serde::Serialize)]
@@ -362,22 +364,19 @@ pub fn window_at(webview: Webview, x: f64, y: f64) -> Result<Mouse, String> {
         .map_err(|e| e.to_string())?;
     let seen = seen_at(x, y);
     let others = webview.app_handle().windows().into_values();
-    let under = others
+    let window = others
         .filter(|w| w.label().starts_with(OURS) && w.label() != from.label())
-        .find(|w| seen(w));
-    let window = under.and_then(|w| {
-        let page = w.inner_position().ok()?;
-        Some(Under {
-            label: w.label().into(),
-            x: x - page.x,
-            y: y - page.y,
-        })
-    });
+        .find_map(|w| {
+            let (x, y) = seen(&w)?;
+            let label = w.label().into();
+            Some(Under { label, x, y })
+        });
     Ok(Mouse {
         x,
         y,
         scale: screen.map_or(1.0, |s| s.scale_factor()),
         window,
+        late: hears_late(),
     })
 }
 
