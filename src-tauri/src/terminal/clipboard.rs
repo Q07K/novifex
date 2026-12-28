@@ -9,7 +9,7 @@ use windows_sys::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
 const TEXT: u32 = 13;
 
 /// Empty if something else was copied.
-pub fn text() -> Result<String, &'static str> {
+pub fn text(_: &tauri::AppHandle) -> Result<String, &'static str> {
     // Only one program at a time can look at it, usually for less than a moment.
     let mut tries = 0;
     // SAFETY: it is closed again below.

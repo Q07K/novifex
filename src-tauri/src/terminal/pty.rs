@@ -49,6 +49,9 @@ pub struct Pty {
     job: OwnedHandle,
 }
 
+/// What the programs print.
+pub type Output = File;
+
 pub fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain([0]).collect()
 }
@@ -122,7 +125,7 @@ impl Pty {
         folder: &str,
         variables: &[u16],
         size: Size,
-    ) -> Result<(Self, File, File)> {
+    ) -> Result<(Self, File, Output)> {
         let (typed, input) = pipe()?;
         let (output, printed) = pipe()?;
         let job = job()?;
@@ -353,21 +356,9 @@ pub fn build() -> u32 {
     }
 }
 
-/// Waits until this is true. A busy computer may need many seconds for a program that takes none otherwise.
-#[cfg(test)]
-pub fn until(is: impl Fn() -> bool) -> bool {
-    let since = std::time::Instant::now();
-    while !is() {
-        if since.elapsed() > Duration::from_secs(60) {
-            return false;
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    true
-}
-
 #[cfg(test)]
 mod tests {
+    use super::super::until;
     use super::*;
     use std::io::{Read, Write};
     use std::sync::Arc;

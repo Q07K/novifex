@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { setTimeout as wait } from 'node:timers/promises'
 import { actionOf, bytesOf, imeKeys, isOfBrowser, isAnswer } from '../src/terminal/keys.js'
 import { pathsIn } from '../src/terminal/links.js'
 import { endOf, hasPrompt, isAtWork, isWaiting, lastCommand, linesOf } from '../src/terminal/output.js'
+import { nameOf } from '../src/terminal/names.js'
 import { clean, oneLine, toKeys } from '../src/terminal/paste.js'
 
 test('a pasted text has no control characters and does not run by itself', () => {
@@ -13,6 +15,17 @@ test('a pasted text has no control characters and does not run by itself', () =>
   assert.equal(clean('echo \u202egnp.exe'), 'echo gnp.exe')
   assert.equal(toKeys('a\nb', false), 'a\rb')
   assert.equal(toKeys(clean('a\nb\x1b[201~\n'), true), '\x1b[200~a\rb[201~\x1b[201~')
+})
+
+test('a shell has the name that people know on their system', () => {
+  assert.deepEqual([nameOf('bash', true), nameOf('bash', false)], ['Git Bash', 'Bash'])
+  // Every shell that the desktop app may offer.
+  for (const place of ['shells.rs', 'unix/shells.rs']) {
+    const code = readFileSync(new URL(`../src-tauri/src/terminal/${place}`, import.meta.url), 'utf8').split('#[cfg(test)]')[0]
+    const ids = place === 'shells.rs' ? [...code.matchAll(/\(\n\s+"(\w+)",/g)].map(([, id]) => id) : [...code.match(/KNOWN[^=]*= (\[.*\])/)[1].matchAll(/"(\w+)"/g)].map(([, id]) => id)
+    assert.ok(ids.length > 3, place)
+    for (const id of ids) assert.ok(id === 'fish' || nameOf(id) !== id || id === 'cmd', id)
+  }
 })
 
 test('several lines become one', () => {
@@ -113,6 +126,8 @@ test('the last command is found by what the shell writes before it', () => {
   assert.deepEqual(last('C:\\Users\\가>dir\n a.txt\n\nC:\\Users\\가>\nC:\\Users\\가>'), { command: 'dir', text: ' a.txt' })
   assert.deepEqual(last('me@pc MINGW64 ~/a (main)\n$ ls\na.txt\n\nme@pc MINGW64 ~/a (main)\n$'), { command: 'ls', text: 'a.txt' })
   assert.deepEqual(last('me@pc:~/a$ ls\na.txt\nme@pc:~/a$ '), { command: 'ls', text: 'a.txt' })
+  assert.deepEqual(last('me@mac a % ls\na.txt\nme@mac a % '), { command: 'ls', text: 'a.txt' })
+  assert.deepEqual(last('me@pc ~/w/a (main)> ls\na.txt\nme@pc ~/w/a (main)>'), { command: 'ls', text: 'a.txt' })
   // It still runs.
   assert.deepEqual(last('PS C:\\work> ping -t a\nReply 1\nReply 2'), { command: 'ping -t a', text: 'Reply 1\nReply 2' })
   assert.equal(last('Reply 1\nReply 2 > 3'), null)
@@ -174,13 +189,14 @@ test('reads the lines of a terminal without its width', () => {
 })
 
 test('knows a shell that waits by its last line', () => {
-  for (const line of ['PS C:\\work> ', 'C:\\work>', '$', '(venv) me@pc:~$ ', '❯ ']) {
+  for (const line of ['PS C:\\work> ', 'C:\\work>', '$', '(venv) me@pc:~$ ', '[me@pc a]$ ', 'me@mac ~ % ', 'me@pc ~> ', '❯ ']) {
     assert.ok(isWaiting(line, false), line)
     // A build server that stays behind has no part in it.
     assert.ok(isWaiting(line, true), line)
   }
   // It was not sent yet, or it is copying.
   assert.equal(isWaiting('PS C:\\work> Copy-Item a b', false), false)
+  for (const line of ['50 %', 'me@pc.com sent 50%', '100% done']) assert.equal(isWaiting(line, true), false, line)
   // Nobody knows this prompt.
   assert.deepEqual([isWaiting('~/work main', false), isWaiting('~/work main', true)], [true, false])
 })

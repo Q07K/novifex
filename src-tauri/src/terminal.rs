@@ -7,18 +7,16 @@
 
 #[cfg(windows)]
 mod clipboard;
-#[cfg(not(windows))]
-mod elsewhere;
 mod kept;
 #[cfg(windows)]
 mod pty;
 mod screen;
 #[cfg(windows)]
 mod shells;
+#[cfg(unix)]
+mod unix;
 
 use crate::windows::OURS;
-#[cfg(not(windows))]
-use elsewhere::{clipboard, pty, shells};
 use pty::Pty;
 use screen::{Event, Screen, Viewer};
 use serde::Serialize;
@@ -31,6 +29,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{Manager, State, Webview, Window, WindowEvent};
+#[cfg(unix)]
+use unix::{clipboard, pty, shells};
 
 /// Columns and rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,7 +48,7 @@ const LAST: Duration = Duration::from_secs(1);
 const MOVE: Duration = Duration::from_secs(5);
 
 struct Terminal {
-    /// "pwsh", "powershell", "bash" or "cmd".
+    /// Its id, such as "pwsh" or "bash", see `Shell::id`.
     shell: &'static str,
     /// Of how many programs the shell itself is made.
     parts: u32,
@@ -464,7 +464,7 @@ pub async fn terminal_programs(
 #[tauri::command]
 pub async fn clipboard_text(webview: Webview) -> Result<String, String> {
     ours(webview.label())?;
-    clipboard::text().map_err(String::from)
+    clipboard::text(webview.app_handle()).map_err(String::from)
 }
 
 /// The page of a window begins to load.
@@ -491,11 +491,42 @@ pub fn end_all(app: &tauri::AppHandle) {
     }
 }
 
+/// Waits until this is true. A busy computer may need many seconds for a program that takes none otherwise.
+#[cfg(test)]
+fn until(is: impl Fn() -> bool) -> bool {
+    let since = std::time::Instant::now();
+    while !is() {
+        if since.elapsed() > Duration::from_secs(60) {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What one system has and the other does not.
     #[cfg(windows)]
-    use pty::until;
+    mod here {
+        pub const SHELL: &str = "cmd";
+        pub const FOLDER: &str = "C:/Windows";
+        pub const PROMPT: &str = "C:\\Windows>";
+        pub const SPEAK: &str = "echo 한글-🙂 %TERM%\r";
+        /// A program that goes on for ever, what it prints when it has begun, and its name.
+        pub const LONG: [&str; 3] = ["ping -t 127.0.0.1\r", "TTL=", "ping.exe"];
+    }
+    #[cfg(unix)]
+    mod here {
+        pub const SHELL: &str = "bash";
+        pub const FOLDER: &str = "/usr";
+        pub const PROMPT: &str = "$";
+        pub const SPEAK: &str = "echo 한글-🙂 $TERM\r";
+        pub const LONG: [&str; 3] = ["echo be''gun; sleep 1000\r", "begun", "sleep"];
+    }
+    use here::{FOLDER, LONG, PROMPT, SHELL, SPEAK};
 
     /// A page that remembers everything.
     #[derive(Clone, Default)]
@@ -511,7 +542,6 @@ mod tests {
         }
     }
 
-    #[cfg(windows)]
     impl Page {
         fn text(&self) -> String {
             String::from_utf8_lossy(&self.0.lock().unwrap().0).into_owned()
@@ -534,11 +564,11 @@ mod tests {
         }
     }
 
-    fn cmd(id: &str) -> Wanted<'_> {
+    fn usual(id: &str) -> Wanted<'_> {
         Wanted {
             id,
-            folder: "C:/Windows",
-            shell: "cmd",
+            folder: FOLDER,
+            shell: SHELL,
             size: Size {
                 columns: 100,
                 rows: 30,
@@ -547,19 +577,17 @@ mod tests {
         }
     }
 
-    #[cfg(windows)]
     #[test]
     fn a_shell_starts_in_its_folder_and_speaks_korean() {
         let (all, page) = (Terminals::default(), Page::default());
-        let opened = all.open("app-0", &cmd("a"), page.viewer()).unwrap();
+        let opened = all.open("app-0", &usual("a"), page.viewer()).unwrap();
         assert_eq!(
             (opened.shell, opened.again, opened.until),
-            ("cmd", false, 0)
+            (SHELL, false, 0)
         );
-        assert!(opened.build > 17000, "{}", opened.build);
-        assert!(page.has("C:\\Windows>"), "{}", page.text());
-        all.write("app-0", "a", "echo 한글-🙂 %TERM%\r".into())
-            .unwrap();
+        assert_eq!(opened.build > 17000, cfg!(windows), "{}", opened.build);
+        assert!(page.has(PROMPT), "{}", page.text());
+        all.write("app-0", "a", SPEAK.into()).unwrap();
         assert!(page.has("한글-🙂 xterm-256color"), "{}", page.text());
         all.write("app-0", "a", "exit 7\r".into()).unwrap();
         assert!(until(|| page.ended().is_some()));
@@ -567,7 +595,7 @@ mod tests {
         assert_eq!(page.ended(), Some(Event::Ended { ended: 7, at }));
         // Its output is still there for a page that loads again.
         let next = Page::default();
-        let opened = all.open("app-0", &cmd("a"), next.viewer()).unwrap();
+        let opened = all.open("app-0", &usual("a"), next.viewer()).unwrap();
         assert_eq!((opened.again, opened.until), (true, at));
         assert_eq!(next.text(), page.text());
         assert_eq!(next.ended(), page.ended());
@@ -586,23 +614,21 @@ mod tests {
         assert!(all.write("app-0", "a", "dir\r".into()).is_err());
     }
 
-    #[cfg(windows)]
     #[test]
     fn a_terminal_belongs_to_one_window_and_ends_with_it() {
         let (all, first, second) = (Terminals::default(), Page::default(), Page::default());
-        all.open("app-0", &cmd("a"), first.viewer()).unwrap();
-        assert!(first.has("C:\\Windows>"));
+        all.open("app-0", &usual("a"), first.viewer()).unwrap();
+        assert!(first.has(PROMPT));
         assert!(all.write("app-1", "a", "x".into()).is_err());
 
-        let opened = all.open("app-1", &cmd("a"), second.viewer()).unwrap();
+        let opened = all.open("app-1", &usual("a"), second.viewer()).unwrap();
         assert!(opened.again && opened.until > 0);
-        assert!(second.has("C:\\Windows>"));
+        assert!(second.has(PROMPT));
         assert!(all.write("app-0", "a", "x".into()).is_err());
         assert!(all.close("app-0", "a").is_err());
         let before = first.text();
-        all.write("app-1", "a", "ping -t 127.0.0.1\r".into())
-            .unwrap();
-        assert!(second.has("TTL=") && until(|| second.is_busy()));
+        all.write("app-1", "a", LONG[0].into()).unwrap();
+        assert!(second.has(LONG[1]) && until(|| second.is_busy()));
         assert_eq!(first.text(), before);
 
         // Its old window closes, and then its own.
@@ -614,20 +640,18 @@ mod tests {
         assert!(until(|| terminal.pty.count() == 0));
     }
 
-    #[cfg(windows)]
     #[test]
     fn says_whether_something_runs() {
         let (all, page) = (Terminals::default(), Page::default());
-        all.open("app-0", &cmd("a"), page.viewer()).unwrap();
-        assert!(page.has("C:\\Windows>"));
+        all.open("app-0", &usual("a"), page.viewer()).unwrap();
+        assert!(page.has(PROMPT));
         std::thread::sleep(6 * LOOK);
         assert!(!page.is_busy());
-        all.write("app-0", "a", "ping -t 127.0.0.1\r".into())
-            .unwrap();
+        all.write("app-0", "a", LONG[0].into()).unwrap();
         // Ctrl+C only reaches a program that has begun.
-        assert!(page.has("TTL=") && until(|| page.is_busy()));
+        assert!(page.has(LONG[1]) && until(|| page.is_busy()));
         let terminal = all.find("app-0", "a").unwrap();
-        assert_eq!(terminal.programs().join(" ").to_lowercase(), "ping.exe");
+        assert_eq!(terminal.programs().join(" ").to_lowercase(), LONG[2]);
         all.write("app-0", "a", "\x03".into()).unwrap();
         assert!(until(|| !page.is_busy()));
         assert!(terminal.programs().is_empty());
@@ -670,7 +694,7 @@ mod tests {
         let (all, page) = (Terminals::default(), Page::default());
         let bash = Wanted {
             shell: "bash",
-            ..cmd("a")
+            ..usual("a")
         };
         all.open("app-0", &bash, page.viewer()).unwrap();
         // Before it is ready.
@@ -688,18 +712,17 @@ mod tests {
         all.close("app-0", "a").unwrap();
     }
 
-    #[cfg(windows)]
     #[test]
     fn there_is_an_end_to_the_number_of_terminals() {
         let all = Terminals::default();
-        let one = Terminal::start("app-0", &cmd("a"), Page::default().viewer()).unwrap();
+        let one = Terminal::start("app-0", &usual("a"), Page::default().viewer()).unwrap();
         for id in 0..MOST {
             all.all().insert(id.to_string(), Arc::clone(&one));
         }
-        let more = all.open("app-0", &cmd("one more"), Page::default().viewer());
+        let more = all.open("app-0", &usual("one more"), Page::default().viewer());
         assert!(more.unwrap_err().contains("32"));
         assert!(
-            all.open("app-0", &cmd("3"), Page::default().viewer())
+            all.open("app-0", &usual("3"), Page::default().viewer())
                 .is_ok()
         );
         all.close_all_of("app-0");
@@ -724,7 +747,10 @@ mod tests {
         for label in ["waiting", "", "browser", "App-0", " app-0"] {
             assert!(ours(label).is_err(), "{label}");
         }
-        let wrong = |folder| Wanted { folder, ..cmd("a") };
+        let wrong = |folder| Wanted {
+            folder,
+            ..usual("a")
+        };
         for folder in ["", "Windows", "C:\\no\\such", "C:\\Windows\\win.ini"] {
             let opened =
                 Terminals::default().open("app-0", &wrong(folder), Page::default().viewer());
