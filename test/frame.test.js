@@ -110,7 +110,7 @@ describe('in a real browser', { skip, concurrency: true, timeout: 120_000 }, () 
     ]
     const frame = await file('src/public/frame.html')
     // The browser connects to a host before it asks whether the page may go there. So the app tells it to find none.
-    const [, rules] = /--no-proxy-server --host-resolver-rules="([^"]*)"/.exec(await file('src-tauri/src/windows.rs'))
+    const [, rules] = /--no-proxy-server --host-resolver-rules="([^"]*)"/.exec(await file('src-tauri/src/windows/win32.rs'))
     const [held, free] = await Promise.all([show(frame, pages, rules), show(frame, pages)])
     for (const { got, names } of [held, free]) {
       assert.equal(got.arrived, undefined)

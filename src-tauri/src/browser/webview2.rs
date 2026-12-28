@@ -1,7 +1,7 @@
 //! The view of a page on Windows, made by WebView2.
 
 use super::rules::{self, HEARD, PICKED, State};
-use super::{Act, Answer, Event, Key, Place, VIEWS, find};
+use super::{Act, Answer, Event, Key, Place, VIEWS};
 use crate::pointer::Pointer;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -42,6 +42,7 @@ const UNSEEN: Place = Place {
     y: 0,
     width: 1280,
     height: 800,
+    scale: 1.0,
 };
 
 #[derive(Clone)]
@@ -137,13 +138,20 @@ fn forget(outside: bool) {
     let _gone = BROWSERS.with_borrow_mut(|all| all[usize::from(outside)].take());
 }
 
+fn find(key: &Key) -> Answer<View> {
+    match super::find(key)? {
+        super::View::Laid(view) => Ok(view),
+        super::View::Drawn(_) => Err("We draw this page.".into()),
+    }
+}
+
 /// Closes a view that another one has replaced, but not the browser that it leaves empty.
 fn retire(view: View) {
     let side = usize::from(view.state.outside);
     let empty = !VIEWS.with_borrow(|views| {
         views
             .values()
-            .any(|v| v.state.outside == view.state.outside)
+            .any(|v| v.state().outside == view.state.outside)
     });
     let environment = BROWSERS.with_borrow(|all| {
         let browser = all[side].as_ref().filter(|b| empty && b.holder.is_none());
@@ -188,8 +196,13 @@ pub fn rest() {
 }
 
 /// The flags for one of the two browsers.
-fn flags(outside: bool, gate: u16) -> String {
-    format!("{FLAGS} {}", rules::flags(outside, gate))
+pub fn flags(outside: bool, gate: u16) -> String {
+    let mut all = FLAGS.to_string();
+    for flag in rules::flags(outside, gate) {
+        let (name, value) = flag.split_once('=').unwrap_or((&flag, ""));
+        all += &format!(r#" {name}="{value}""#);
+    }
+    all
 }
 
 fn words(error: windows::core::Error) -> String {
@@ -205,6 +218,11 @@ fn brings_form(args: &ICoreWebView2NavigationStartingEventArgs) -> bool {
 
 // What the rules tell our page are numbers of WebView2.
 const _: () = {
+    assert!(
+        rules::NOT_SAFE == COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_COMMON_NAME_IS_INCORRECT.0
+    );
+    assert!(rules::BROKEN == COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED.0);
+    assert!(rules::STOPPED == COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED.0);
     assert!(rules::NO_ANSWER == COREWEBVIEW2_WEB_ERROR_STATUS_TIMEOUT.0);
     assert!(rules::REFUSED == COREWEBVIEW2_WEB_ERROR_STATUS_CANNOT_CONNECT.0);
     assert!(rules::NO_SUCH_HOST == COREWEBVIEW2_WEB_ERROR_STATUS_HOST_NAME_NOT_RESOLVED.0);
@@ -299,6 +317,9 @@ impl View {
                 Ok(())
             }
             Act::Point(point) => return self.pointer.show(self.frame.0.get().0, point),
+            Act::Input { .. } | Act::Choose(_) => {
+                return Err("This page takes that by itself.".into());
+            }
             Act::Close => self.close(),
         };
         done.map_err(words)
@@ -630,9 +651,10 @@ impl Plan {
                     view.set_up(&home, &self.ours)?;
                     // A view that is not visible hardly loads anything, so it waits out of sight instead.
                     view.place(UNSEEN, true)?;
+                    let view = super::View::Laid(view);
                     let before =
                         VIEWS.with_borrow_mut(|views| views.insert(self.key.clone(), view));
-                    if let Some(before) = before {
+                    if let Some(super::View::Laid(before)) = before {
                         retire(before);
                     }
                     Ok(())
@@ -763,130 +785,4 @@ pub async fn devtools(
         .recv()
         .await
         .unwrap_or_else(|| Err("This page is closed.".into()))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::gate::{self, Border};
-    use std::collections::BTreeSet;
-    use std::io::{BufRead, BufReader, Write};
-    use std::net::{Ipv4Addr, SocketAddr, TcpListener};
-    use std::os::windows::process::CommandExt;
-    use std::path::Path;
-    use std::sync::{Arc, Mutex};
-    use std::time::Duration;
-
-    /// Answers with what `page` makes of the path. Gives its address, and what it was asked for.
-    fn serve(
-        address: [u8; 4],
-        page: impl Fn(&str) -> String + Send + Sync + 'static,
-    ) -> (SocketAddr, Arc<Mutex<BTreeSet<String>>>) {
-        let listener = TcpListener::bind((Ipv4Addr::from(address), 0)).unwrap();
-        let at = listener.local_addr().unwrap();
-        let asked = Arc::new(Mutex::new(BTreeSet::new()));
-        let (heard, page) = (Arc::clone(&asked), Arc::new(page));
-        std::thread::spawn(move || {
-            for mut guest in listener.incoming().flatten() {
-                let (heard, page) = (Arc::clone(&heard), Arc::clone(&page));
-                std::thread::spawn(move || {
-                    let mut line = String::new();
-                    BufReader::new(&guest).read_line(&mut line)?;
-                    let path = line.split(' ').nth(1).unwrap_or_default().to_string();
-                    let answer = page(&path);
-                    heard.lock().unwrap().insert(path);
-                    guest.write_all(answer.as_bytes())
-                });
-            }
-        });
-        (at, asked)
-    }
-
-    /// Lets a page from outside try to reach a server of this computer in every way it knows. Gives what that server was
-    /// asked for. Nothing leaves this computer: the page comes from 127.0.0.2, and no other name leads anywhere.
-    fn attack(
-        edge: &Path,
-        check: impl Fn(&Border, &str, Vec<SocketAddr>) -> Option<Vec<SocketAddr>>
-        + Send
-        + Sync
-        + 'static,
-    ) -> BTreeSet<String> {
-        const HTML: &str =
-            "HTTP/1.1 200 OK\r\ncontent-type: text/html\r\nconnection: close\r\n\r\n";
-        let (near, asked) = serve([127, 0, 0, 1], |_| HTML.into());
-        let page = include_str!("attack.html").replace("PORT", &near.port().to_string());
-        let (far, _) = serve([127, 0, 0, 2], move |path| match path.split_once('?') {
-            Some(("/to", place)) => {
-                format!("HTTP/1.1 302 Found\r\nlocation: {place}\r\nconnection: close\r\n\r\n")
-            }
-            // Edge ends when everything is loaded.
-            Some(("/wait", _)) => {
-                std::thread::sleep(Duration::from_secs(4));
-                HTML.into()
-            }
-            _ => format!("{HTML}{page}"),
-        });
-        let border = Border::default();
-        let gate = gate::open(move |host, port| {
-            let found = match host {
-                "far.test" => vec![far],
-                "near.test" => vec![near],
-                "localhost" | "127.0.0.1" => gate::look_up(host, port),
-                _ => return None,
-            };
-            check(&border, host, found)
-        })
-        .unwrap();
-        let folder = std::env::temp_dir().join(format!("novifex-attack-{}", near.port()));
-        let shown = std::process::Command::new(edge)
-            .args(["--headless=new", "--no-first-run", "--dump-dom"])
-            .arg(format!("--user-data-dir={}", folder.display()))
-            .raw_arg(flags(true, gate))
-            .arg(format!("http://far.test:{}/", far.port()))
-            .output()
-            .unwrap();
-        let _ = std::fs::remove_dir_all(folder);
-        assert!(String::from_utf8_lossy(&shown.stdout).contains("tried everything"));
-        std::mem::take(&mut asked.lock().unwrap())
-    }
-
-    #[test]
-    fn a_page_from_outside_reaches_nothing_here() {
-        let edge = ["ProgramFiles(x86)", "ProgramFiles"]
-            .into_iter()
-            .filter_map(std::env::var_os)
-            .map(|root| Path::new(&root).join("Microsoft/Edge/Application/msedge.exe"))
-            .find(|edge| edge.exists());
-        let Some(edge) = &edge else {
-            eprintln!("Not checked, because it needs Microsoft Edge.");
-            return;
-        };
-        let (held, free) = std::thread::scope(|all| {
-            let held = all.spawn(|| {
-                attack(edge, |border, host, found| {
-                    border.check(host, found, || host == "far.test")
-                })
-            });
-            let free = all.spawn(|| attack(edge, |_, _, found| Some(found)));
-            (held.join().unwrap(), free.join().unwrap())
-        });
-        assert_eq!(held, BTreeSet::new());
-        // Without the gate, the same page gets there.
-        for host in ["ip", "local", "name"] {
-            for way in [
-                "fetch",
-                "image",
-                "script",
-                "frame",
-                "form",
-                "socket",
-                "redirect",
-                "frame-redirect",
-                "worker",
-            ] {
-                let path = format!("/{host}-{way}");
-                assert!(free.contains(&path), "{path} is missing in {free:?}");
-            }
-        }
-    }
 }

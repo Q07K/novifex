@@ -1,7 +1,7 @@
 //! What only Windows needs or offers.
 
 use std::sync::OnceLock;
-use tauri::{AppHandle, WebviewWindow, Window};
+use tauri::{AppHandle, WebviewWindow, WebviewWindowBuilder, Window, Wry};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     ICoreWebView2Controller, ICoreWebView2Settings5,
 };
@@ -13,6 +13,26 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumThreadWindows, GA_ROOT, GetAncestor, IsWindowVisible, SW_SHOWNOACTIVATE, ShowWindow,
     WM_CLOSE, WindowFromPoint,
 };
+
+/// Nothing in our windows needs the network: the pages come out of the program, and the engine does the rest. So their
+/// browser finds no host at all and asks no proxy. Without this, it would connect to a host before it stops the page in
+/// the preview that wants to go there, and the name of a host can already carry something out. The first two are what
+/// Tauri would set. The third gives each page in a preview a program of its own. Without it all of them share one, and a
+/// page in an endless loop stops the others.
+const FLAGS: &str = concat!(
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection ",
+    "--autoplay-policy=no-user-gesture-required ",
+    "--enable-features=IsolateSandboxedIframes:grouping/per-document ",
+    r#"--no-proxy-server --host-resolver-rules="MAP * ~NOTFOUND""#
+);
+
+type Builder<'a> = WebviewWindowBuilder<'a, Wry, AppHandle>;
+
+/// Keeps the page of a new window away from the network.
+#[expect(clippy::unnecessary_wraps, reason = "elsewhere it can fail")]
+pub fn offline(window: Builder<'_>) -> tauri::Result<Builder<'_>> {
+    Ok(window.additional_browser_args(FLAGS))
+}
 
 /// For `instead`, which Windows calls without anything of ours.
 static APP: OnceLock<AppHandle> = OnceLock::new();

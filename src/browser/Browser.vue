@@ -19,7 +19,8 @@ import Menu from '../ui/Menu.vue'
 import { hostOf, isHere, portsIn, toAddress, whyNot } from './addresses.js'
 import { follow } from './follow.js'
 import { elementPiece } from './element.js'
-import { act, allowParts, allowWanted, boardOn, closeBox, folderOf, go, goBack, goForward, holdFor, leave, openComment, pageOf, place, pressAt, reload, rollAt, showPins, startPicking, step, stop, stopPicking } from './pages.js'
+import { act, allowParts, allowWanted, boardOn, closeBox, closeList, folderOf, go, goBack, goForward, holdFor, leave, openComment, pageOf, place, pressAt, reload, reply, rollAt, showPins, startPicking, step, stop, stopPicking } from './pages.js'
+import PageList from './PageList.vue'
 import { t } from './texts.js'
 
 const props = defineProps({ at: { type: Object, required: true } })
@@ -122,6 +123,16 @@ onUnmounted(() => {
 })
 watch([last, shows], () => page && place(page, shows.value ? last.value : { box: null }))
 
+/** A page that we draw. */
+const drawn = useTemplateRef('drawn')
+watch([drawn, () => page?.drawn], ([place]) => place?.replaceChildren(page.drawn.box))
+watch(() => shows.value && page.drawn && t('page', { title: page.title }), (name) => name && (page.drawn.field.ariaLabel = name), { immediate: true })
+/** What a script of it asks, in the words of the page. */
+const answer = useTemplateRef('answer')
+// Whoever used the page goes on here. Anybody else is not disturbed.
+watch(answer, (box) => box && document.activeElement === page.drawn.field && (box.querySelector('input') ?? box.querySelector('.primary')).focus())
+const asks = computed(() => page?.says && t(page.says.type === 'beforeunload' ? 'leaving' : 'says', { host: hostOf(page.url), message: page.says.message }))
+
 // Comments on elements. The box for one covers the page, which stands still as a picture meanwhile.
 
 const root = useTemplateRef('root')
@@ -137,7 +148,7 @@ const keepsOut = () => page.found && !document.activeElement.contains(root.value
 
 /** On the picture: where the button went down, and the area drawn from there. */
 let start = null
-const drawn = shallowRef(null)
+const area = shallowRef(null)
 const placeOf = ({ offsetX: x, offsetY: y }) => ({ x, y })
 function down(event) {
   start = event.button ? null : placeOf(event)
@@ -147,17 +158,17 @@ function move(event) {
   if (!start) return
   const { x, y } = placeOf(event)
   const [width, height] = [Math.abs(x - start.x), Math.abs(y - start.y)]
-  if (drawn.value || Math.max(width, height) > 4) drawn.value = { x: Math.min(x, start.x), y: Math.min(y, start.y), width, height }
+  if (area.value || Math.max(width, height) > 4) area.value = { x: Math.min(x, start.x), y: Math.min(y, start.y), width, height }
 }
 /** The button can also have gone down somewhere else, for example on words in the box. */
 function up(event) {
   if (!start) return
-  const { x, y, width, height } = drawn.value ?? {}
+  const { x, y, width, height } = area.value ?? {}
   const [from, to] = [inPage({ x, y }), inPage({ x: x + width, y: y + height })]
-  pressAt(page, inPage(placeOf(event)), event.shiftKey, drawn.value && { left: from.x, top: from.y, right: to.x, bottom: to.y })
+  pressAt(page, inPage(placeOf(event)), event.shiftKey, area.value && { left: from.x, top: from.y, right: to.x, bottom: to.y })
   forget()
 }
-const forget = () => (start = drawn.value = null)
+const forget = () => (start = area.value = null)
 let rolling = false
 async function roll(event) {
   if (rolling) return
@@ -230,6 +241,11 @@ function enter({ relatedTarget: from }) {
     <div class="messages">
       <p v-if="wrong" :id="id" class="wrong caption" role="alert"><OctagonX :size="16" aria-hidden="true" />{{ t('addressBad') }}</p>
       <template v-if="page">
+        <div v-if="page.says && shows" ref="answer"><Banner tone="warning" :text="asks">
+          <input v-if="page.says.type === 'prompt'" v-model="page.says.answer" class="input answer" type="text" :aria-label="page.says.message" @keydown.enter="reply(page, true)" />
+          <Button v-if="page.says.type !== 'alert'" size="small" @click="reply(page, false)">{{ t(page.says.type === 'beforeunload' ? 'no' : 'cancel') }}</Button>
+          <Button size="small" kind="primary" @click="reply(page, true)">{{ t(page.says.type === 'beforeunload' ? 'leave' : 'ok') }}</Button>
+        </Banner></div>
         <Banner v-if="page.stuck && page.shown" tone="warning" :text="t('stuck')"><Button size="small" @click="reload(page)">{{ t('reload') }}</Button></Banner>
         <Banner v-if="page.late" :text="t('late', { host: hostOf(page.next) })"><Button size="small" @click="stop(page)">{{ t('stop') }}</Button></Banner>
         <Banner v-if="page.wanted && page.url" tone="warning" :text="t(page.form ? 'wantsForm' : isHere(page.wanted) ? 'wantsHere' : 'wants', { host: hostOf(page.wanted) })">
@@ -245,7 +261,9 @@ function enter({ relatedTarget: from }) {
     </div>
 
     <div class="room">
-      <div ref="view" class="view" :tabindex="shows ? 0 : null" :aria-label="shows ? t('page', { title: page.title }) : null" @focus="enter">
+      <div ref="view" class="view" :tabindex="shows && !page.drawn ? 0 : null" :aria-label="shows && !page.drawn ? t('page', { title: page.title }) : null" @focus="enter">
+        <div v-if="shows && page.drawn" ref="drawn" class="sheet" />
+        <PageList v-if="shows && page.list" :list="page.list" @choose="closeList(page, $event)" @close="page.list && closeList(page)" />
         <img v-if="shows && page.picture" :src="page.picture" alt="" />
         <Empty v-if="!page" :icon="Globe" :title="t('onlyApp')" :text="t('onlyAppText')">
           <Button v-if="toAddress(typed)" :icon="ExternalLink" @click="attempt(() => openOutside(toAddress(typed)))">{{ t('openOutside') }}</Button>
@@ -273,7 +291,7 @@ function enter({ relatedTarget: from }) {
 
       <div v-if="commenting" class="over">
         <div class="over" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="forget" @wheel.prevent="roll" />
-        <div v-if="drawn" class="drawn" :style="{ left: `${drawn.x}px`, top: `${drawn.y}px`, width: `${drawn.width}px`, height: `${drawn.height}px` }" />
+        <div v-if="area" class="area" :style="{ left: `${area.x}px`, top: `${area.y}px`, width: `${area.width}px`, height: `${area.height}px` }" />
         <OnPage
           :board="board" :picked="page.picked" :at="page.spot" :left="page.left" :pin="page.pin" :known="page.known" :place="toRoom" :room="last.box" :own="page.at.chat" :folder="folderOf(page)" :make="make" :found="keepsOut()"
           @step="step(page, $event)" @close="closeBox(page)" @posted="holdFor(page, $event)" @waits="closeBox(page)"
@@ -383,6 +401,11 @@ header {
   padding: var(--space-8);
 }
 
+.answer {
+  flex: 0 1 240px;
+  min-width: 80px;
+}
+
 .wrong > svg {
   color: var(--color-danger-mark);
 }
@@ -403,7 +426,7 @@ header {
   inset: 0;
 }
 
-.drawn {
+.area {
   position: absolute;
   border: var(--border-thin) solid var(--color-accent);
   pointer-events: none;
@@ -418,6 +441,33 @@ header {
 
 .view:focus-visible {
   outline-offset: -2px;
+}
+
+.sheet {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.sheet > :deep(.drawn-page) {
+  position: relative;
+  height: 100%;
+}
+
+.sheet :deep(canvas) {
+  display: block;
+}
+
+/* It has the keyboard, but the page shows where in it that is. */
+.sheet :deep(textarea) {
+  position: absolute;
+  width: 1px;
+  height: 1em;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+  resize: none;
 }
 
 .view > img {

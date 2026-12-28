@@ -1,6 +1,7 @@
 //! The browser inside the app: web views of their own, each laid over a part of one of our windows. What a page may do is
-//! the same on every system and stands in `browser/rules.rs`. Only what shows a page is made for one system, which is
-//! `browser/webview2.rs` on Windows. The others have none yet.
+//! the same on every system and stands in `browser/rules.rs`. Only what shows a page differs: on Windows a view of the
+//! system, see `browser/webview2.rs`. On the others a browser without a window draws the page, and ours shows the
+//! pictures, see `browser/chromium.rs`.
 //!
 //! They are not made with Tauri, because Tauri puts its own objects and its way to call commands into every
 //! page it opens. The pages here come from anywhere, so they get none of that, and a data folder of their own.
@@ -41,25 +42,35 @@
 //! - The WebRTC flag belongs to the engine of the browser, which Windows keeps new. If it ever changes there, WebRTC would
 //!   work again, and with it a way out for small pieces of data.
 //! - Whoever starts the app can change these flags with a variable of WebView2.
+//!
+//! What a page that we draw does not do:
+//! - A shared worker is held by the gate alone, so nobody hears what it wanted.
+//! - A field for a date or a colour has nothing to choose from, and there is no menu for the right button.
+//! - Only text goes through the clipboard, and it comes without the event that a page may wait for.
+//! - Nothing can be dragged out of the page or into it.
+//! - A page can tell that a program drives its browser. We do not hide it.
+//! - Back also stops at a page that went on by itself. WebView2 passes over it.
+//! - It needs Chrome, Chromium or Edge on the computer. We bring none along, and that one gets its updates by itself.
 
+#[cfg(test)]
+mod attack_tests;
+mod chromium;
+mod pipe;
 mod rules;
 #[cfg(windows)]
-#[path = "browser/webview2.rs"]
-mod view;
-#[cfg(not(windows))]
-#[path = "browser/elsewhere.rs"]
-mod view;
+mod webview2;
 
+use rules::State;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
 use std::path::PathBuf;
 use std::time::Duration;
-use tauri::ipc::Channel;
+use tauri::ipc::{Channel, Response};
 use tauri::{AppHandle, Manager, Webview, Window, WindowEvent};
-use view::View;
 
 type Answer<T> = Result<T, String>;
 /// The label of our window, and the name its page gave to the view.
@@ -72,6 +83,8 @@ pub struct Place {
     y: i32,
     width: i32,
     height: i32,
+    /// So many of them are as long as one of the page.
+    scale: f64,
 }
 
 #[derive(Deserialize)]
@@ -96,6 +109,13 @@ pub enum Act {
     Pick(bool),
     /// The pointer of the model stands here, or nowhere.
     Point(Option<Point>),
+    /// What the person does on the picture of a page that we draw: a method of the DevTools protocol.
+    Input {
+        method: String,
+        params: Value,
+    },
+    /// The person chose this one from the list that the page opened last.
+    Choose(usize),
     Close,
 }
 
@@ -152,12 +172,72 @@ pub enum Event {
         params: String,
     },
     Key(&'static str),
+    /// Something about a page that we draw which is not in its picture, see `browser/shown.js`.
+    Shown(Value),
     /// The Tab key left the page at its end or, going back, at its start.
     Left {
         back: bool,
     },
     /// The program behind the page ended.
     Gone,
+}
+
+/// What shows one page.
+#[derive(Clone)]
+enum View {
+    /// It lies over ours.
+    #[cfg(windows)]
+    Laid(webview2::View),
+    /// We draw it.
+    Drawn(chromium::View),
+}
+
+impl View {
+    fn state(&self) -> &State {
+        match self {
+            #[cfg(windows)]
+            Self::Laid(view) => view.state(),
+            Self::Drawn(view) => view.state(),
+        }
+    }
+
+    fn act(&self, act: Act) -> Answer<()> {
+        match self {
+            #[cfg(windows)]
+            Self::Laid(view) => view.act(act),
+            Self::Drawn(view) => view.act(act),
+        }
+    }
+
+    fn close(&self) {
+        match self {
+            #[cfg(windows)]
+            Self::Laid(view) => drop(view.close()),
+            Self::Drawn(view) => view.close(),
+        }
+    }
+
+    fn drawn(&self) -> Option<&chromium::View> {
+        match self {
+            #[cfg(windows)]
+            Self::Laid(_) => None,
+            Self::Drawn(view) => Some(view),
+        }
+    }
+}
+
+/// Whether we draw the pages. With `NOVIFEX_DRAWN` we do that on Windows too, to try there what the other systems have.
+fn draws() -> bool {
+    cfg!(not(windows)) || std::env::var_os("NOVIFEX_DRAWN").is_some()
+}
+
+/// Without any page, no browser has to run.
+fn rest() {
+    if VIEWS.with_borrow(HashMap::is_empty) {
+        #[cfg(windows)]
+        webview2::rest();
+        chromium::rest();
+    }
 }
 
 // The views belong to the main thread, where the windows live.
@@ -182,16 +262,30 @@ fn key(webview: &Webview, id: String) -> Key {
 }
 
 /// Makes an empty view that nobody sees yet, for pages from `outside` or for those of this computer. It takes the place
-/// of one that has the same name. `see` gets its events.
+/// of one that has the same name. `see` gets its events. Answers whether we have to draw it, see `browser_picture`.
 #[tauri::command]
 pub async fn browser_new(
     webview: Webview,
     id: String,
     outside: bool,
     see: Channel<Event>,
-) -> Answer<()> {
+) -> Answer<bool> {
     let folder = data_folder(webview.app_handle())?;
-    view::make(key(&webview, id), webview, outside, see, folder).await
+    let key = key(&webview, id);
+    #[cfg(windows)]
+    if !draws() {
+        webview2::make(key, webview, outside, see, folder).await?;
+        return Ok(false);
+    }
+    chromium::make(key, webview, outside, see, folder).await?;
+    Ok(true)
+}
+
+/// Waits for the next picture of a page that we draw, and gives it as a JPEG file.
+#[tauri::command]
+pub async fn browser_picture(webview: Webview, id: String) -> Answer<Response> {
+    let picture = chromium::picture(&webview, key(&webview, id)).await?;
+    Ok(Response::new(picture))
 }
 
 /// Not `async`, so that it runs on the main thread, and in the order of the calls.
@@ -204,7 +298,7 @@ pub fn browser_do(webview: Webview, id: String, act: Act) -> Answer<()> {
     }
     VIEWS.with_borrow_mut(|views| views.remove(&key));
     let closed = view.act(act);
-    view::rest();
+    rest();
     closed
 }
 
@@ -216,7 +310,12 @@ pub async fn browser_devtools(
     method: String,
     params: String,
 ) -> Answer<String> {
-    view::devtools(&webview, key(&webview, id), method, params).await
+    let key = key(&webview, id);
+    #[cfg(windows)]
+    if !draws() {
+        return webview2::devtools(&webview, key, method, params).await;
+    }
+    chromium::devtools(&webview, key, method, params).await
 }
 
 /// Closes what an earlier page of this window left open, for example after it was loaded again.
@@ -233,21 +332,24 @@ fn close_all(window: &Window) {
             .collect()
     });
     for view in gone {
-        let _ = view.close();
+        view.close();
     }
-    view::rest();
+    rest();
 }
 
 pub fn on_event(window: &Window, event: &WindowEvent) {
     match event {
         WindowEvent::Destroyed => close_all(window),
         // Lists and other small windows of the pages open in the right place only if they know this.
+        #[cfg(windows)]
         WindowEvent::Moved(_) => VIEWS.with_borrow(|views| {
             for (_, view) in views
                 .iter()
                 .filter(|((label, _), _)| label == window.label())
             {
-                view.moved();
+                if let View::Laid(view) = view {
+                    view.moved();
+                }
             }
         }),
         _ => {}

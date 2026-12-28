@@ -421,7 +421,7 @@ export function driver(sendNow, now, opened = Promise.resolve(), pointer = null)
     mention: (text) => mentions.includes(text) || mentions.push(text),
     /** Pages act as if they had the focus, so that menus stay open while the person works in another window. */
     focus: () => call('Emulation.setFocusEmulationEnabled', { enabled: true }),
-    closeQuestion: (yes) => call('Page.handleJavaScriptDialog', { accept: yes }),
+    closeQuestion: (yes, promptText = '') => call('Page.handleJavaScriptDialog', { accept: yes, promptText }),
     showsSecret: () => evaluate('novifex.showsSecret()'),
     /** A picture of the page as it is now, for the moments when it cannot be shown itself. */
     picture: () => send('Page.captureScreenshot', { format: 'jpeg', quality: 80 }).then(({ data }) => `data:image/jpeg;base64,${data}`),
