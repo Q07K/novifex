@@ -30,7 +30,9 @@ fn outside(target: &str) -> Result<Outside, String> {
     Err("Only web addresses and existing files can be opened.".into())
 }
 
-#[tauri::command]
+// Elsewhere it waits a moment, and the windows must not wait with it.
+#[cfg_attr(windows, tauri::command)]
+#[cfg_attr(not(windows), tauri::command(async))]
 pub fn open_outside(target: String) -> Result<(), String> {
     if open(outside(&target)?) {
         Ok(())
@@ -80,10 +82,25 @@ fn open(what: Outside) -> bool {
         Outside::Path(path) if cfg!(target_os = "macos") => command.arg("-R").arg(path),
         Outside::Path(path) => command.arg(Path::new(&path).parent().unwrap_or(Path::new("/"))),
     };
-    let Ok(mut child) = command.spawn() else {
-        return false;
-    };
-    // It may go on for as long as what it opened.
+    command.stdin(std::process::Stdio::null());
+    command.spawn().is_ok_and(|child| took(child, PATIENCE))
+}
+
+/// A program that finds nothing to open with says so well before that.
+#[cfg(not(windows))]
+const PATIENCE: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// Whether this program did its work, or still does it after this time. It may go on for as long as what it opened.
+#[cfg(not(windows))]
+fn took(mut child: std::process::Child, patience: std::time::Duration) -> bool {
+    let since = std::time::Instant::now();
+    while since.elapsed() < patience {
+        match child.try_wait() {
+            Ok(Some(status)) => return status.success(),
+            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(20)),
+            Err(_) => return false,
+        }
+    }
     std::thread::spawn(move || child.wait());
     true
 }
@@ -91,6 +108,20 @@ fn open(what: Outside) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(not(windows))]
+    #[test]
+    fn it_is_told_when_nothing_opens() {
+        let run = |line: &str| {
+            let child = std::process::Command::new("sh").args(["-c", line]).spawn();
+            took(child.unwrap(), std::time::Duration::from_millis(500))
+        };
+        assert!(run("exit 0"));
+        // What xdg-open says when it knows no program for it.
+        assert!(!run("sleep .1; exit 3"));
+        // A browser that was not open yet.
+        assert!(run("sleep 2; exit 1"));
+    }
 
     #[test]
     fn only_pages_and_existing_paths_leave_the_app() {
