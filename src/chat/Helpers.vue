@@ -103,9 +103,7 @@ const bring = (card) => attempt(async () => {
 }
 
 ul {
-  max-height: 160px;
   padding-block: 0;
-  overflow: auto;
   padding-inline-start: var(--space-24);
   list-style: none;
 }

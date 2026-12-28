@@ -30,8 +30,11 @@ const going = computed(() => helpers.value.filter((card) => ['working', 'asking'
 .activity-panel {
   position-area: bottom span-left;
   width: 360px;
+  /* The lists in it do not scroll by themselves, so that there is one bar for all. */
+  max-height: min(60vh, 100% - var(--space-8));
   margin: var(--space-4) 0;
   padding: var(--space-8);
+  overflow: auto;
   border: 0;
   outline: var(--border-thin) solid var(--color-border);
   outline-offset: calc(-1 * var(--border-thin));
