@@ -193,8 +193,8 @@ fn first(app: &AppHandle) -> tauri::Result<String> {
     open(app, "", place)
 }
 
-/// Brings the first window to the front. Returns false while it closes: then the app may be about to end.
-pub fn come(app: &AppHandle) -> tauri::Result<bool> {
+/// Brings the first window to the front. Some systems want a `pass` for that, see alone/unix.rs. Returns false while it closes: then the app may be about to end.
+pub fn come(app: &AppHandle, pass: Option<String>) -> tauri::Result<bool> {
     let label = first(app)?;
     if app.state::<Windows>().closing().contains_key(&label) {
         return Ok(false);
@@ -202,6 +202,9 @@ pub fn come(app: &AppHandle) -> tauri::Result<bool> {
     let Some(window) = app.get_webview_window(&label) else {
         return Ok(false);
     };
+    if let Some(pass) = pass {
+        native::show_pass(&window, pass)?;
+    }
     raise(&window)?;
     Ok(true)
 }
