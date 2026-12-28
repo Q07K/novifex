@@ -42,7 +42,9 @@
   --color-danger-mark: light-dark(#d47c77, #d5908b);
   --color-neutral-mark: light-dark(#98928c, #837c75);
   --space-0: 0px;
+  --space-2: 2px;
   --space-4: 4px;
+  --space-6: 6px;
   --space-8: 8px;
   --space-12: 12px;
   --space-16: 16px;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { glob, readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { hashDesign, toCss, toTokens } from '../scripts/design.mjs'
 
@@ -19,11 +19,22 @@ test('a variable the CSS cannot use is an error', () => {
   assert.throws(() => toTokens([['font-heading', 'Arial']]), /Add "font-heading"/)
 })
 
-test('sizes sit on the 4px grid', () => {
+test('sizes sit on the 4px grid, and spacing may also be 2 or 6', () => {
   const { full, ...radius } = tokens.radius
   const lines = Object.values(tokens.text).map(({ line }) => line)
-  for (const size of [tokens.space, radius, tokens.control, tokens.icon, tokens.layout, lines].flatMap(Object.values)) {
+  for (const size of [radius, tokens.control, tokens.icon, tokens.layout, lines].flatMap(Object.values)) {
     assert.equal(size % 4, 0, `${size}px`)
+  }
+  for (const size of Object.values(tokens.space)) {
+    assert.ok(size === 2 || size === 6 || size % 4 === 0, `${size}px`)
+  }
+})
+
+test('the app only uses sizes that exist', async () => {
+  for await (const path of glob('src/**/*.{vue,css}', { cwd: file('.') })) {
+    for (const [use, group, name] of (await readFile(file(path), 'utf8')).matchAll(/var\(--(space|radius|control|icon|layout|border)-([a-z0-9]+)/g)) {
+      assert.ok(Object.hasOwn(tokens[group], name), `${path}: ${use})`)
+    }
   }
 })
 
