@@ -1,5 +1,6 @@
 # Installs the built .exe silently, checks that the app opens and loads its page, then removes it.
-# Only the page sets the window title to "Novifex", so the title proves that the page loaded.
+# Once the app in the page runs, it puts the open tab before the name: "New chat - Novifex". So the title proves that the
+# page loaded. The bare "Novifex" of the page is gone too soon to wait for.
 # Meant for throwaway CI machines.
 $ErrorActionPreference = 'Stop'
 
@@ -20,8 +21,8 @@ try {
     Start-Sleep -Milliseconds 500
     $app.Refresh()
     if ($app.HasExited) { throw "The app exited early with $($app.ExitCode)." }
-  } until ($app.MainWindowTitle -eq 'Novifex' -or (Get-Date) -gt $deadline)
-  if ($app.MainWindowTitle -ne 'Novifex') { throw "The page did not load within 30 seconds. Window title: '$($app.MainWindowTitle)'" }
+  } until ($app.MainWindowTitle -like '* - Novifex' -or (Get-Date) -gt $deadline)
+  if ($app.MainWindowTitle -notlike '* - Novifex') { throw "The page did not load within 30 seconds. Window title: '$($app.MainWindowTitle)'" }
   Write-Host 'Page loaded.'
 
   # Give the page a moment to paint, then keep a picture for reviewers.
