@@ -1,6 +1,6 @@
 // What the model servers say, and checks of them. A check goes on while the person looks at something else, so all of
 // this lives here and not in a component.
-import { reactive } from 'vue'
+import { reactive, ref } from 'vue'
 import { ask, on } from '../engine.js'
 import { attempt, readSettings, saveSettings, state } from '../store.js'
 import { repair } from './address.js'
@@ -15,6 +15,8 @@ export const SAVED = '(saved)'
 export const checks = reactive({})
 /** What saved servers said the last time, by address: { looking, at, report }. */
 export const seen = reactive({})
+/** The address of a server whose form should open at the number of requests at the same time. The form empties it. */
+export const toAtOnce = ref('')
 
 on('model.checking', ({ address, step, findings }) => {
   if (checks[address]?.running) Object.assign(checks[address], { step, findings, since: Date.now() })

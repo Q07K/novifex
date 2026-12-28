@@ -3,6 +3,7 @@
 import { Clock, LoaderCircle, TriangleAlert } from '../ui/icons.js'
 import { computed } from 'vue'
 import { open } from '../layout/layout.js'
+import { savedServer, toAtOnce } from '../models/check.js'
 import { state } from '../store.js'
 import Button from '../ui/Button.vue'
 import { aheadOf } from './others.js'
@@ -14,6 +15,13 @@ const { working, text, time, trouble } = useStatus(() => props.view)
 const ahead = computed(() => (props.view.card.state === 'in_line' ? aheadOf(props.view.card, Object.values(state.cards)) : null))
 /** One that tries again or works in another program may have given its turn away. */
 const guess = computed(() => ['retrying', 'elsewhere'].includes(ahead.value?.state))
+/** The server it waits for, if its settings can be changed. */
+const server = computed(() => (props.view.card.state === 'in_line' ? savedServer(props.view.card.server) : null))
+const atOnce = computed(() => ({ n: server.value?.at_once ?? 1 }))
+function change() {
+  toAtOnce.value = server.value.address
+  open({ pane: 'settings', page: 'servers' })
+}
 </script>
 
 <template>
@@ -25,6 +33,7 @@ const guess = computed(() => ['retrying', 'elsewhere'].includes(ahead.value?.sta
       <span class="now" role="status">{{ text }}</span>
       <span class="muted numbers">{{ time }}</span>
       <Button v-if="ahead" class="ahead" size="small" :title="t(guess ? 'openGuess' : 'openAhead', { title: ahead.title })" @click="open({ pane: 'chat', chat: ahead.id })"><span class="clip">{{ t(guess ? 'guess' : 'ahead', { title: ahead.title }) }}</span></Button>
+      <Button v-if="server" size="small" kind="quiet" :title="t('atOnceWhy', atOnce)" @click="change">{{ t('atOnce', atOnce) }}</Button>
     </template>
     <span class="hint" :class="trouble ? 'trouble' : 'clip muted'" role="status" :title="trouble">{{ hint || trouble }}</span>
   </div>

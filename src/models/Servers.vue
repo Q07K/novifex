@@ -8,10 +8,11 @@ const adding = ref(false)
 <script setup>
 // The saved model servers, the first one being the default, and which model does what.
 import { ArrowLeft, Plus } from '../ui/icons.js'
-import { computed, nextTick, onMounted, useTemplateRef } from 'vue'
+import { computed, nextTick, onMounted, useTemplateRef, watch } from 'vue'
 import { state } from '../store.js'
 import Button from '../ui/Button.vue'
 import { words } from '../words.js'
+import { toAtOnce } from './check.js'
 import { look } from './choices.js'
 import Connect from './Connect.vue'
 import Group from './Group.vue'
@@ -41,6 +42,7 @@ const forChats = computed(() => state.settings.values.roles?.chat?.server)
 const usesFirst = computed(() => !state.settings.values.servers.some(({ address }) => address === forChats.value))
 const addButton = useTemplateRef('addButton')
 onMounted(() => look(true))
+watch(toAtOnce, (address) => address && (adding.value = false), { immediate: true })
 
 // The place where the person was is gone, so go on from the button that is always there.
 async function toButton() {
