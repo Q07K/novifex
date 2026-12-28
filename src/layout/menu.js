@@ -8,7 +8,11 @@ export const menu = shallowReactive({ label: '', x: 0, y: 0, items: [], count: 0
 export function openMenu(event, label, items, of = '') {
   event.preventDefault()
   event.stopPropagation()
-  const box = event.currentTarget.getBoundingClientRect()
-  const mouse = event.type === 'contextmenu' && event.button === 2
-  Object.assign(menu, { label, items, of, x: mouse ? event.clientX : box.x, y: mouse ? event.clientY : box.bottom, count: menu.count + 1 })
+  // The window itself has no box.
+  const mouse = (event.type === 'contextmenu' && event.button === 2) || event.currentTarget === window
+  const { x, bottom: y } = mouse ? { x: event.clientX, bottom: event.clientY } : event.currentTarget.getBoundingClientRect()
+  const show = () => Object.assign(menu, { label, items, of, x, y, count: menu.count + 1 })
+  // Windows tells it after the button came up. The others tell it before, and that would close a menu that is open already.
+  if (event.buttons) addEventListener('pointerup', () => setTimeout(show), { capture: true, once: true })
+  else show()
 }
