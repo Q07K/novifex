@@ -35,12 +35,14 @@ fn begin(app: &tauri::AppHandle, start: alone::Start) -> Result<(), Box<dyn std:
     windows::open_all(app)?;
     if let Some(bell) = bell {
         let app = app.clone();
-        bell.answer(move || windows::come(&app).unwrap_or(false));
+        bell.answer(move |pass| windows::come(&app, pass).unwrap_or(false));
     }
     Ok(())
 }
 
 fn main() {
+    #[cfg(not(windows))]
+    alone::keep_pass();
     tauri::Builder::default()
         .manage(engine::Engine::default())
         .manage(windows::Windows::default())

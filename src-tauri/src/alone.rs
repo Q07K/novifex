@@ -1,17 +1,19 @@
 //! Keeps one app for each data folder. Whoever starts it again gets the one that runs already.
 //!
-//! The one that runs has a bell, which the system keeps until the last program that holds it is gone. Another one
-//! rings it and ends as soon as somebody has turned it off again. If nobody does, the other one is closing. It may still put
+//! The one that runs has a bell. Another one rings it and ends as soon as the first has answered. If nobody does, the first
+//! one is closing. It may still put
 //! files back then, and two programs must never do that at once. So whoever came later waits until it is gone.
 
 #[cfg(not(windows))]
-#[path = "alone/elsewhere.rs"]
+#[path = "alone/unix.rs"]
 mod native;
 #[cfg(windows)]
 #[path = "alone/win32.rs"]
 mod native;
 
 use native::Bell;
+#[cfg(not(windows))]
+pub use native::keep_pass;
 use std::path::Path;
 use std::time::Duration;
 
@@ -23,7 +25,6 @@ pub enum Start {
     /// Nobody else runs with this folder. The bell is missing if the system gives none.
     Go(Option<Bell>),
     /// The one that runs has come to the front.
-    #[cfg_attr(not(windows), expect(dead_code, reason = "nobody can ring there yet"))]
     Leave,
 }
 

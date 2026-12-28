@@ -1,4 +1,5 @@
-//! On Windows, the bell is an event with the name of the folder.
+//! On Windows, the bell is an event with the name of the folder, which the system keeps until the last program that holds it
+//! is gone. Somebody has answered when it is turned off again.
 
 use super::{PAUSE, Start};
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -34,11 +35,11 @@ impl Bell {
         unsafe { WaitForSingleObject(self.0.as_raw_handle(), wait) == WAIT_OBJECT_0 }
     }
 
-    /// Calls `come` whenever another program rings, until it says that it could.
-    pub fn answer(self, come: impl Fn() -> bool + Send + 'static) {
+    /// Calls `come` whenever another program rings, until it says that it could. No pass is needed here.
+    pub fn answer(self, come: impl Fn(Option<String>) -> bool + Send + 'static) {
         std::thread::spawn(move || {
             while self.rings(INFINITE) {
-                if come() {
+                if come(None) {
                     // SAFETY: we hold the handle.
                     unsafe { ResetEvent(self.0.as_raw_handle()) };
                 } else {
@@ -103,7 +104,7 @@ mod tests {
         let calls = Arc::new(AtomicU32::new(0));
         let heard = Arc::clone(&calls);
         // The first time, its window is still closing.
-        go(&folder).answer(move || heard.fetch_add(1, Ordering::SeqCst) > 0);
+        go(&folder).answer(move |_| heard.fetch_add(1, Ordering::SeqCst) > 0);
         let spelled = folder.to_string_lossy().to_uppercase().replace('\\', "/") + "/";
         assert!(matches!(
             start(spelled.as_ref(), Some(SHORT)),

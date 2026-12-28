@@ -99,6 +99,11 @@ unsafe fn stop_pinching(controller: &ICoreWebView2Controller) -> windows::core::
     }
 }
 
+/// Nobody asks for one here.
+pub fn show_pass(_: &WebviewWindow, _: String) -> tauri::Result<()> {
+    Ok(())
+}
+
 /// Shows the window without taking the keyboard away from the person.
 pub fn show_quietly(window: &WebviewWindow) -> tauri::Result<()> {
     let handle = window.hwnd()?.0;

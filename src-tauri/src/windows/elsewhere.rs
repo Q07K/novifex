@@ -33,6 +33,24 @@ pub fn set_up(_: &WebviewWindow) -> tauri::Result<()> {
     Ok(())
 }
 
+/// The next time that the window comes to the front, it may.
+#[cfg(target_os = "linux")]
+pub fn show_pass(window: &WebviewWindow, pass: String) -> tauri::Result<()> {
+    use gtk::prelude::GtkWindowExt;
+    let one = window.clone();
+    window.run_on_main_thread(move || {
+        if let Ok(window) = one.gtk_window() {
+            window.set_startup_id(&pass);
+        }
+    })
+}
+
+/// Nobody asks for one here.
+#[cfg(not(target_os = "linux"))]
+pub fn show_pass(_: &WebviewWindow, _: String) -> tauri::Result<()> {
+    Ok(())
+}
+
 /// The window was made so that it does not want the keyboard.
 pub fn show_quietly(window: &WebviewWindow) -> tauri::Result<()> {
     window.show()
