@@ -312,7 +312,7 @@ impl Room {
                 .filter(|o| !o.app)
                 .map(|o| o.ask.clone())
                 .collect(),
-            meter: now.meter,
+            meter: now.meter.clone(),
             todo: show::todo(chat),
             trouble: now.trouble.clone(),
         }
@@ -336,7 +336,7 @@ impl Room {
     }
 
     fn tell_meter(&self, now: &Now) {
-        let (chat, meter) = (self.id.clone(), now.meter);
+        let (chat, meter) = (self.id.clone(), now.meter.clone());
         self.tell(now, Event::Meter { chat, meter });
     }
 

@@ -278,13 +278,15 @@ impl Work<'_> {
         if reply.prompt > 0 {
             let now = usage(&reply, guess, &self.limits, self.server.effort);
             let speed = now.and_then(show::speed_of);
+            let chat = room.chat();
             room.set_meter(Meter {
                 used: reply.prompt + reply.written,
                 window: self.limits.window,
                 clears_at: self.limits.clears_at(),
                 sums_at: self.limits.sums_at(),
                 effort: self.server.effort.map(show::effort),
-                speed: speed.unwrap_or_else(|| show::speed(&room.chat())),
+                earlier: show::earlier(&chat, self.server.effort),
+                speed: speed.unwrap_or_else(|| show::speed(&chat)),
             });
         }
         if reply.cut {

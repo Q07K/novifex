@@ -264,8 +264,37 @@ pub fn meter(chat: &Chat) -> Meter {
         clears_at: limits.as_ref().map_or(0, Limits::clears_at),
         sums_at: limits.as_ref().map_or(0, Limits::sums_at),
         effort: read_with.map(effort),
+        earlier: earlier(chat, read_with),
         speed: speed(chat),
     }
+}
+
+/// The lines since the chat came to its present model, the newest first.
+fn with_this_model(chat: &Chat) -> impl Iterator<Item = &Line> {
+    let about = chat.about();
+    chat.lines().iter().rev().take_while(
+        move |line| !matches!(line, Line::Moved { server, model, .. } if (server, model) != (&about.server, &about.model)),
+    )
+}
+
+/// With which efforts other than `now` the server has read the chat as it is. A summary or cleared results change what it reads.
+pub fn earlier(chat: &Chat, now: Option<record::Effort>) -> Vec<Option<Effort>> {
+    let mut found = Vec::new();
+    for line in with_this_model(chat) {
+        match line {
+            Line::Cleared { .. } | Line::Summed { .. } => break,
+            Line::Replied {
+                usage: Some(usage), ..
+            } => {
+                let read_with = usage.effort.map(effort);
+                if usage.effort != now && !found.contains(&read_with) {
+                    found.push(read_with);
+                }
+            }
+            _ => {}
+        }
+    }
+    found
 }
 
 /// So many tokens say how fast a server reads. With fewer, most of the wait is for something else.
@@ -273,12 +302,7 @@ const MANY: u32 = 2000;
 
 /// How many tokens the server read in a second when it last read many for this chat with its present model.
 pub fn speed(chat: &Chat) -> u32 {
-    let about = chat.about();
-    let mut lines = chat.lines().iter().rev();
-    let own = lines.by_ref().take_while(
-        |line| !matches!(line, Line::Moved { server, model, .. } if (server, model) != (&about.server, &about.model)),
-    );
-    let mut usages = own.filter_map(|line| match line {
+    let mut usages = with_this_model(chat).filter_map(|line| match line {
         Line::Replied { usage, .. } => *usage,
         Line::Spent { usage } => Some(*usage),
         _ => None,

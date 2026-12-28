@@ -20,9 +20,9 @@ const cost = computed(() => props.meter && costOf(props.meter, level.value))
 /** With which level the server has read the chat. Only shown while another one is chosen. */
 const before = computed(() => (cost.value?.moved ? (props.meter.effort ?? '') : null))
 const costs = computed(() => {
-  const { tokens, time, moved } = cost.value
-  const text = t(moved ? 'levelMoved' : 'levelCost', { tokens: short(tokens) })
-  return time === null ? text : `${text} ${t('levelTime', { time: lasting(Math.max(1000, time)) })}`
+  const { tokens, time, moved, maybe } = cost.value
+  const text = t(maybe ? 'levelMaybe' : moved ? 'levelMoved' : 'levelCost', { tokens: short(tokens) })
+  return time === null ? text : `${text} ${t(maybe ? 'levelAtMost' : 'levelTime', { time: lasting(Math.max(1000, time)) })}`
 })
 const stopOf = (one) => panel.value.querySelectorAll('[role=radio]')[Math.max(0, LEVELS.indexOf(one))]
 const toggled = (event) => event.newState === 'open' && nextTick(() => stopOf(level.value).focus())

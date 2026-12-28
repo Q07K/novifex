@@ -946,6 +946,11 @@ fn the_chosen_effort_counts_from_the_next_request_on() {
     // Every choice told that the chat rests, too.
     t.until_state(&id, State::Reading);
     t.until_state(&id, State::Idle);
+    // The server may still have what it read with each of them.
+    let earlier = [Some(Effort::High), Some(Effort::Low)];
+    assert_eq!(t.view(&id).meter.earlier, earlier);
+    let chat = t.desk.inner().room(&id).unwrap().chat();
+    assert_eq!(show::meter(&chat).earlier, earlier, "opened again");
     let seen = t.model.seen.lock().unwrap();
     let sent: Vec<_> = seen.iter().map(|r| r["reasoning_effort"].clone()).collect();
     assert_eq!(
@@ -995,6 +1000,7 @@ fn another_model_begins_with_the_effort_of_its_server() {
     assert_eq!(t.view(&id).card.effort, effort);
     t.chat(to("other")).unwrap();
     assert_eq!(t.view(&id).card.effort, None);
+    assert_eq!(t.view(&id).meter.earlier, []);
 }
 
 #[test]

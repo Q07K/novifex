@@ -103,6 +103,7 @@ export const SCENES = [
   chat('writing while it works', 'running', [said(), replied('시험을 돌려 보겠습니다.', '', [RUN])], { act: [type('시험은 하나만 돌려')] }),
   chat('how much it thinks', 'idle', whole, { card: { effort: 'high' }, view: { meter: { ...meter, effort: 'high', speed: 2800 } }, act: [click('생각 수준')] }),
   chat('another level reads the chat again', 'idle', whole, { card: { effort: 'low' }, view: { meter: { ...meter, used: 94000, window: 262144, effort: 'high', speed: 2700 } }, act: [click('생각 수준')] }),
+  chat('back to a level that may read the chat again', 'idle', whole, { card: { effort: 'low' }, view: { meter: { ...meter, used: 94000, window: 262144, effort: 'high', earlier: ['high', 'low'], speed: 2700 } }, act: [click('생각 수준')] }),
   chat('what fills the context', 'idle', whole, { view: { meter: { used: 47000, window: 65536, clears_at: 40000, sums_at: 55000 } }, act: [click('컨텍스트')] }),
   chat('summed up', 'idle', [said(), replied('앞부분을 봤습니다.'), 'cleared', { summed: { text: '## 요약\n\n- 로그인 만료 원인을 찾는 중' } }, 'continued', replied('이어서 하겠습니다.')]),
   chat('a helper at work', 'running', [said(), replied('살펴볼 곳이 많아 도우미를 보냈습니다.')], { view: { todo: [{ text: '원인 찾기', state: 'done' }, { text: '단위 고치기', state: 'open' }] }, cards: [card('h1', '테스트 구조 살펴보기', 'running', { kind: 'agent', parent: 'me', chosen: 'explore' })], child: { h1: [said('테스트 구조를 살펴봐 줘')] }, act: [`(()=>{document.querySelector('.activity').click();return true})()`] }),
