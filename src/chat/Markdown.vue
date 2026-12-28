@@ -88,7 +88,7 @@ watch(() => props.text, (text) => (now.value = toBlocks(text, now.value)))
 }
 
 .markdown :deep(:not(pre) > code) {
-  padding: 2px var(--space-4);
+  padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-4);
   background: var(--color-inset);
 }

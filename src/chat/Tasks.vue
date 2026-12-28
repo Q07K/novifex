@@ -63,7 +63,7 @@ li {
 
 li > svg {
   flex: none;
-  margin-block: 2px;
+  margin-block: var(--space-2);
 }
 
 .done,

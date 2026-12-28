@@ -30,7 +30,7 @@ label {
 }
 
 input {
-  margin: 2px 0;
+  margin: var(--space-2) 0;
 }
 
 .text {

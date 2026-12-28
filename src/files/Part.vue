@@ -141,7 +141,7 @@ function coloured(text, kind, mark) {
 .ask {
   position: sticky;
   inset-inline-end: var(--space-8);
-  margin: -2px 0 -2px auto;
+  margin: calc(-1 * var(--space-2)) 0 calc(-1 * var(--space-2)) auto;
 }
 
 .ask,

@@ -291,12 +291,12 @@ const focusHere = () => (layout.focus = homeOf(props.pane.active)?.id ?? used().
 .tabs {
   display: flex;
   flex: 0 1 auto;
-  gap: 6px;
+  gap: var(--space-6);
   min-width: 0;
   height: 42px;
-  margin-block-end: -2px;
+  margin-block-end: calc(-1 * var(--space-2));
   margin-inline-start: var(--space-12);
-  padding: 6px var(--space-12) 0;
+  padding: var(--space-6) var(--space-12) 0;
   overflow: auto hidden;
   scroll-padding-inline: var(--space-24);
   scrollbar-width: none;
@@ -500,7 +500,7 @@ const focusHere = () => (layout.focus = homeOf(props.pane.active)?.id ?? used().
 .tab .shut {
   position: absolute;
   right: 2px;
-  padding: 2px;
+  padding: var(--space-2);
   border-radius: 6px;
   background-clip: content-box;
   transition: none;
@@ -575,7 +575,7 @@ const focusHere = () => (layout.focus = homeOf(props.pane.active)?.id ?? used().
 
   .two {
     display: block;
-    margin-inline-start: -2px;
+    margin-inline-start: calc(-1 * var(--space-2));
   }
 
   .tab:is(.on, :hover, :focus-visible) .two {

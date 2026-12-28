@@ -312,7 +312,7 @@ summary {
 }
 
 .thinking :deep(input) {
-  margin-top: 2px;
+  margin-top: var(--space-2);
 }
 
 .text {

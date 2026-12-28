@@ -42,7 +42,7 @@ li {
 }
 
 li > svg {
-  margin-top: 2px;
+  margin-top: var(--space-2);
 }
 
 p {

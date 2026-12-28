@@ -30,7 +30,7 @@ const t = words({
   flex: none;
   align-items: center;
   gap: var(--space-4);
-  padding: 0 6px;
+  padding: 0 var(--space-6);
 }
 
 .waits {
