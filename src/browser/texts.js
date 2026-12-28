@@ -57,6 +57,11 @@ export const t = words({
     goneText: 'Load it again to go on.',
     retry: 'Try again',
     page: 'Page: {title}',
+    says: '{host} says: {message}',
+    leaving: '{host} asks whether you want to leave. What you filled in may be lost.',
+    ok: 'OK',
+    cancel: 'Cancel',
+    leave: 'Leave',
   },
   ko: {
     title: '브라우저',
@@ -114,5 +119,10 @@ export const t = words({
     goneText: '다시 불러오면 이어서 볼 수 있습니다.',
     retry: '다시 시도',
     page: '페이지: {title}',
+    says: '{host}의 말: {message}',
+    leaving: '{host} 페이지를 떠날지 묻습니다. 적은 내용이 사라질 수 있습니다.',
+    ok: '확인',
+    cancel: '취소',
+    leave: '떠나기',
   },
 })

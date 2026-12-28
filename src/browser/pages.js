@@ -6,13 +6,14 @@ import { pictureFrom, SHARP } from '../chat/pictures.js'
 import { boardOf, dropBoards, pinsOf } from '../comments/board.js'
 import { chatFor } from '../comments/sent.js'
 import { on, unpack } from '../engine.js'
-import { clearPages, devtools, inApp, newPage, onPage } from '../host.js'
+import { clearPages, devtools, inApp, newPage, onPage, pagePicture } from '../host.js'
 import { hush } from '../layout/card.js'
 import { isBeside, layout, newFolder, showFor } from '../layout/layout.js'
 import { attempt, state } from '../store.js'
 import { covers, hostOf, isHere, isPartOf, isWeb, siteOf, whyNot } from './addresses.js'
+import { drawnPage } from './drawn.js'
 import { UNBORN, driver, within } from './drive.js'
-import { pointerOf } from './pointer.js'
+import { pointerIn, pointerOf } from './pointer.js'
 import { nameUrl } from './titles.js'
 
 /** After its last use by the model, a hidden page falls asleep. */
@@ -104,6 +105,8 @@ function make(at) {
     lost: false,
     /** The kind of question that a script of the page asks, such as "alert". It waits until then. */
     asking: '',
+    /** The same with its words, { type, message, answer }, for a page that we draw. The others show it themselves. */
+    says: null,
     /** What it asks the person because of something the model did. */
     question: '',
     /** It does not answer. */
@@ -121,6 +124,9 @@ function make(at) {
     shown: false,
     ready: null,
     drive: null,
+    /** Only for a page that we draw: what shows it, see drawn.js, and the open list of a field, see PageList.vue. */
+    drawn: null,
+    list: null,
     /**
      * Hosts outside this computer that the person allowed for the model, not only for themselves: "chat host" for an address that the
      * model opened, with those below it, and "chat =host" for a page of the person, which is this host and no other.
@@ -140,12 +146,16 @@ function make(at) {
 
 /** Makes a view for it, in the place of the one it has. */
 function start(page, outside) {
-  Object.assign(page, { outside, url: '', loading: false, next: '', late: false, document: 0, back: false, forward: false, wanted: '', parts: [], failed: null, picked: [], pin: null, asking: '', stuck: false, shown: false })
+  Object.assign(page, { outside, url: '', loading: false, next: '', late: false, document: 0, back: false, forward: false, wanted: '', parts: [], failed: null, picked: [], pin: null, asking: '', says: null, list: null, stuck: false, shown: false })
   page.drive?.end()
   let open, fail
   const opened = new Promise((done, refuse) => ([open, fail] = [done, refuse]))
   opened.catch(() => {})
-  const pointer = pointerOf((point) => onPage(page.id, { point }), () => page.shown)
+  // Whether we draw the page is known before the model can use it.
+  let own
+  const watched = () => page.shown
+  const mine = () => (own ??= page.drawn ? pointerIn(page.drawn.box, watched) : pointerOf((point) => onPage(page.id, { point }), watched))
+  const pointer = { glide: (...way) => mine().glide(...way), press: (...at) => mine().press(...at), hide: () => own?.hide() }
   const drive = (page.drive = markRaw(driver((method, params) => devtools(page.id, method, params).catch((error) => {
     // The protocol answers with JSON.
     const why = /"message":"([^"]*)"/.exec(error.message)
@@ -153,7 +163,11 @@ function start(page, outside) {
   }), () => page, opened, pointer)))
   // One after the other, or an older one could take the place of a newer one.
   const before = (page.ready ?? cleared).catch(() => {})
-  page.ready = markRaw(before.then(() => within(BIRTH, newPage(page.id, outside, (event) => page.drive === drive && see(page, event)), () => UNBORN)).then(async () => {
+  page.ready = markRaw(before.then(() => within(BIRTH, newPage(page.id, outside, (event) => page.drive === drive && see(page, event)), () => UNBORN)).then(async (isOurs) => {
+    if (isOurs) {
+      page.drawn ??= markRaw(draw(page))
+      page.drawn.begin()
+    }
     open()
     await drive.begin()
     if (page.busy) {
@@ -166,6 +180,44 @@ function start(page, outside) {
     fail(error)
     if (page.drive === drive) page.failed = error.message
   })
+}
+
+/** For a page that we draw. */
+const draw = (page) => drawnPage({
+  send(method, params) {
+    // The field moves away from under its list.
+    if (page.list && params.type === 'mouseWheel') closeList(page)
+    onPage(page.id, { input: { method, params } }).catch(() => {})
+  },
+  ask: (method, params) => devtools(page.id, method, params),
+  picture: () => pagePicture(page.id),
+  keeps({ type, key }) {
+    const isOurs = page.picking && ['Escape', 'ArrowUp', 'ArrowDown'].includes(key)
+    if (isOurs && type === 'keydown') press(page, key)
+    return isOurs
+  },
+  left: (back) => (page.tabbed = { back }),
+})
+
+/** The person opened a list in a frame, which does not know where in the page it stands. But we know where they pressed. */
+function placed({ options, box, at, inside }, pressed) {
+  const by = at ?? (inside ? box : null)
+  return { options, box: by ? { ...box, x: box.x + pressed.x - by.x, y: box.y + pressed.y - by.y } : box }
+}
+
+/** The person chose from the list, or closed it. */
+export function closeList(page, number) {
+  if (number !== undefined) act(page, { choose: number })
+  page.list = null
+  page.drawn.focus()
+}
+
+/** The person answers a question of the page. */
+export function reply(page, yes) {
+  const { answer = '' } = page.says
+  page.says = null
+  page.drawn.focus()
+  return attempt(() => page.drive.closeQuestion(yes, answer))
 }
 
 /** What happens in the page, as an `Event` of browser.rs. */
@@ -187,7 +239,7 @@ function see(page, event) {
       page.came++
       // It can go on to another address before the search begins.
       const sought = page.picked.length ? page.picked : page.sought
-      Object.assign(page, { parts: [], sought, reopen: page.pin?.id ?? page.reopen, lost: false, picked: [], pin: null, stuck: false })
+      Object.assign(page, { parts: [], sought, reopen: page.pin?.id ?? page.reopen, lost: false, picked: [], pin: null, list: null, stuck: false })
       // What a page said while the person used it is not meant for the model once it is gone.
       if (!page.busy) drive.forget()
     }
@@ -201,7 +253,7 @@ function see(page, event) {
     page.loading = false
     attempt(() => cross(page, value.url))
   }
-  else if (name === 'gone') Object.assign(page, { failed: 'gone', loading: false, next: '', going: '', picking: false, picked: [], pin: null, asking: '', stuck: false, shown: false })
+  else if (name === 'gone') Object.assign(page, { failed: 'gone', loading: false, next: '', going: '', picking: false, picked: [], pin: null, asking: '', says: null, list: null, stuck: false, shown: false })
   else if (name === 'blocked' && value.page) {
     page.going = ''
     keepFrom(page, value)
@@ -214,11 +266,16 @@ function see(page, event) {
     drive.mention('The page wanted to save a file. That is not possible here.')
   } else if (name === 'left') page.tabbed = value
   else if (name === 'key') press(page, value)
+  else if (name === 'shown') {
+    if (value.list) page.list = placed(value.list, page.drawn.pressed())
+    else page.drawn.shape(value)
+  }
   else if (name === 'devtools') {
     const params = JSON.parse(value.params)
     if (value.method === 'Runtime.bindingCalled') return attempt(() => showPicked(page))
     if (value.method === 'Page.javascriptDialogOpening') {
       page.asking = params.type
+      if (page.drawn) page.says = { type: params.type, message: params.message, answer: params.defaultPrompt ?? '' }
       return answer(page, params)
     }
     if (value.method === 'Page.javascriptDialogClosed') {
@@ -226,6 +283,7 @@ function see(page, event) {
       if (page.asking === 'beforeunload' && !params.result) page.going = ''
       if (page.question) drive.mention(`The page asked the user: "${page.question}". They answered ${params.result ? 'OK' : 'Cancel'}.`)
       page.asking = page.question = ''
+      page.says = null
     }
     drive.heard(value.method, params)
   }
@@ -354,7 +412,7 @@ async function cross(page, url) {
 /** Addresses that the view of the page can go back to and forward to, each with the open one. The nearest is the last. */
 async function visited(page) {
   const { entries, currentIndex } = await within(1000, devtools(page.id, 'Page.getNavigationHistory'), () => UNBORN)
-  const urls = entries.map(({ url }) => (url === 'about:blank' ? '' : url))
+  const urls = entries.map(({ url }) => (url.startsWith('about:blank') ? '' : url))
   return [urls.slice(0, currentIndex + 1), urls.slice(currentIndex).reverse()].map((part) => part.filter(Boolean))
 }
 
@@ -408,6 +466,8 @@ export function leave(page) {
 /** Lays the page over `box` of ours, or takes it away. */
 export async function place(page, { box, covered = false }) {
   const turn = ++page.placing
+  // What we draw is a part of our own page, so anything can lie over it.
+  if (page.drawn) covered = false
   page.covered = Boolean(box && covered)
   // No picture of it can stand in for a page that was not in sight. The card of a tab gives way, because nobody asked for it.
   if (page.covered && !page.shown && !page.picture) hush()
@@ -416,7 +476,7 @@ export async function place(page, { box, covered = false }) {
     const px = (value) => Math.round(value * devicePixelRatio)
     const [x, y] = [px(box.left), px(box.top)]
     page.shown = true
-    await onPage(page.id, { show: { x, y, width: px(box.left + box.width) - x, height: px(box.top + box.height) - y } }).catch(() => {})
+    await onPage(page.id, { show: { x, y, width: px(box.left + box.width) - x, height: px(box.top + box.height) - y, scale: devicePixelRatio } }).catch(() => {})
     // The picture stays a moment longer, or the pane would flash.
     setTimeout(() => page.placing === turn && (page.picture = ''), 200)
     return

@@ -77,8 +77,9 @@ impl Border {
     ) -> Option<Vec<SocketAddr>> {
         let name = host.to_ascii_lowercase();
         let name = name.trim_end_matches('.').trim_start_matches("www.");
-        let ours = look_up("..localmachine", 0);
-        let is_far = |to: &SocketAddr| !is_near(to.ip()) && !ours.iter().any(|a| beside(a, to));
+        let ours = ours();
+        let is_far =
+            |to: &SocketAddr| !is_near(to.ip()) && !ours.iter().any(|a| beside(*a, to.ip()));
         let mut far = self.far.lock().expect("nothing panics while it holds this");
         if found.iter().any(is_far) {
             found.retain(is_far);
@@ -111,9 +112,53 @@ fn is_near(address: IpAddr) -> bool {
     }
 }
 
+/// The addresses that this computer has now.
+#[cfg(windows)]
+fn ours() -> Vec<IpAddr> {
+    // A name that only Windows knows.
+    let found = look_up("..localmachine", 0);
+    found.iter().map(SocketAddr::ip).collect()
+}
+
+/// The addresses that this computer has now.
+#[cfg(unix)]
+fn ours() -> Vec<IpAddr> {
+    let mut first = std::ptr::null_mut();
+    // SAFETY: the call only writes the start of a list there.
+    if unsafe { libc::getifaddrs(&raw mut first) } != 0 {
+        return Vec::new();
+    }
+    let mut all = Vec::new();
+    let mut next = first;
+    // SAFETY: the list and what it points to live until it is freed below, and nobody uses it after that. The kind of an
+    // address says which of the two shapes it has.
+    unsafe {
+        while let Some(one) = next.as_ref() {
+            next = one.ifa_next;
+            let Some(address) = one.ifa_addr.as_ref() else {
+                continue;
+            };
+            match i32::from(address.sa_family) {
+                libc::AF_INET => {
+                    let address = one.ifa_addr.cast::<libc::sockaddr_in>().read_unaligned();
+                    let bits = u32::from_be(address.sin_addr.s_addr);
+                    all.push(IpAddr::V4(Ipv4Addr::from(bits)));
+                }
+                libc::AF_INET6 => {
+                    let address = one.ifa_addr.cast::<libc::sockaddr_in6>().read_unaligned();
+                    all.push(IpAddr::V6(address.sin6_addr.s6_addr.into()));
+                }
+                _ => {}
+            }
+        }
+        libc::freeifaddrs(first);
+    }
+    all
+}
+
 /// With IPv6 every device at home has an address that can be reached from outside. The first half is the same for all.
-fn beside(ours: &SocketAddr, other: &SocketAddr) -> bool {
-    match (ours.ip(), other.ip().to_canonical()) {
+fn beside(ours: IpAddr, other: IpAddr) -> bool {
+    match (ours, other.to_canonical()) {
         (IpAddr::V6(ours), IpAddr::V6(other)) => ours.segments()[..4] == other.segments()[..4],
         (ours, other) => ours == other,
     }
@@ -340,21 +385,23 @@ mod tests {
         ] {
             assert!(!is_near(far.parse().unwrap()), "{far}");
         }
-        let at = |text: &str| SocketAddr::new(text.parse().unwrap(), 80);
-        assert!(beside(&at("2001:db8:1:2::3"), &at("2001:db8:1:2:9::4")));
-        assert!(beside(&at("203.0.113.1"), &at("::ffff:203.0.113.1")));
-        assert!(!beside(&at("2001:db8:1:2::3"), &at("2001:db8:1:3::3")));
-        assert!(!beside(&at("203.0.113.1"), &at("203.0.113.2")));
+        let at = |text: &str| -> IpAddr { text.parse().unwrap() };
+        assert!(beside(at("2001:db8:1:2::3"), at("2001:db8:1:2:9::4")));
+        assert!(beside(at("203.0.113.1"), at("::ffff:203.0.113.1")));
+        assert!(!beside(at("2001:db8:1:2::3"), at("2001:db8:1:3::3")));
+        assert!(!beside(at("203.0.113.1"), at("203.0.113.2")));
     }
 
     /// Without them, a page from outside could reach this computer by the address that others know it by.
     #[test]
-    #[cfg_attr(
-        not(windows),
-        ignore = "only Windows has this name, so a view elsewhere needs another way first"
-    )]
     fn knows_the_addresses_of_this_computer() {
-        assert!(!look_up("..localmachine", 0).is_empty());
+        let ours = ours();
+        let far = ours.iter().find(|a| a.is_ipv4() && !a.is_loopback());
+        let far = *far.expect("this computer is in a network");
+        // Only an address of one's own can be used like this. Windows might ask the person about it.
+        #[cfg(unix)]
+        std::net::UdpSocket::bind((far, 0)).unwrap();
+        assert!(ours.iter().any(|a| beside(*a, far)));
     }
 
     #[test]

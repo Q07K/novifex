@@ -13,7 +13,7 @@ pub use native::mouse;
 
 use crate::engine::Engine;
 use crate::{frame, places};
-use native::{seen_at, show_quietly};
+use native::{offline, seen_at, show_quietly};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard};
@@ -26,20 +26,6 @@ use tauri::{
 };
 /// Labels of windows that show our own page. Anything else, such as the page of the browser, may not give orders.
 pub const OURS: &str = "app-";
-
-/// Nothing in our windows needs the network: the pages come out of the program, and the engine does the rest. So their
-/// browser finds no host at all and asks no proxy. Without this, it would connect to a host before it stops the page in
-/// the preview that wants to go there, and the name of a host can already carry something out. The first two are what
-/// Tauri would set. The third gives each page in a preview a program of its own. Without it all of them share one, and a
-/// page in an endless loop stops the others.
-///
-/// Only WebView2 takes them. WebKit has nothing like it, so elsewhere only the rules of the page itself hold it back.
-const FLAGS: &str = concat!(
-    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection ",
-    "--autoplay-policy=no-user-gesture-required ",
-    "--enable-features=IsolateSandboxedIframes:grouping/per-document ",
-    r#"--no-proxy-server --host-resolver-rules="MAP * ~NOTFOUND""#
-);
 
 /// A page that hangs must not keep its window open.
 const PATIENCE: Duration = Duration::from_secs(3);
@@ -85,9 +71,13 @@ const HOME: (&str, &str) = if cfg!(windows) {
     ("tauri", "localhost")
 };
 
+/// WebKit asks about the frames of a window, too. This is where public/frame.html puts a page that a model wrote.
+const INSIDE: &str = "about:srcdoc";
+
 /// The windows show pages of the app only.
 fn is_app_page(url: &Url) -> bool {
     (url.scheme(), url.host_str(), url.port()) == (HOME.0, Some(HOME.1), None)
+        || (cfg!(not(windows)) && url.as_str() == INSIDE)
 }
 
 /// Where to put a new window, in physical pixels.
@@ -122,7 +112,7 @@ pub fn open(app: &AppHandle, page: &str, place: Option<Place>) -> tauri::Result<
     let number = app.state::<Windows>().count.fetch_add(1, Ordering::Relaxed);
     let label = format!("{OURS}{number}");
     let url = WebviewUrl::App(format!("index.html{page}").into());
-    let window = WebviewWindowBuilder::new(app, &label, url)
+    let window = offline(WebviewWindowBuilder::new(app, &label, url))?
         // Replaced by the page's own <title>. The smoke test relies on that to know the page loaded.
         .title("Starting")
         .on_document_title_changed(|window, title| {
@@ -137,7 +127,6 @@ pub fn open(app: &AppHandle, page: &str, place: Option<Place>) -> tauri::Result<
         // A window for tests must not take the keyboard away from the person.
         .focused(asked_for().is_none())
         .zoom_hotkeys_enabled(true)
-        .additional_browser_args(FLAGS)
         // The page moves files around itself, for example into the message box.
         .disable_drag_drop_handler()
         .on_navigation(is_app_page)
@@ -177,13 +166,12 @@ pub fn open(app: &AppHandle, page: &str, place: Option<Place>) -> tauri::Result<
 /// Tells the person that another program has to end first. The page needs no engine, and closing it ends this program.
 pub fn wait(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let url = WebviewUrl::App("index.html?waiting".into());
-    let window = WebviewWindowBuilder::new(app, WAITING, url)
+    let window = offline(WebviewWindowBuilder::new(app, WAITING, url))?
         .title("Novifex")
         .inner_size(480.0, 340.0)
         .resizable(false)
         .visible(false)
         .focused(asked_for().is_none())
-        .additional_browser_args(FLAGS)
         .on_navigation(is_app_page)
         .on_new_window(|_, _| NewWindowResponse::Deny)
         .build()?;
@@ -457,5 +445,7 @@ mod tests {
         ] {
             assert!(!allowed(url), "{url}");
         }
+        assert_eq!(allowed(INSIDE), cfg!(not(windows)));
+        assert!(!allowed("about:srcdoc?https://example.com/"));
     }
 }

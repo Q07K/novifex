@@ -399,6 +399,9 @@ export const sentences = {
   'This is not a web address.': '웹 주소가 아닙니다. 주소를 확인하세요.',
   'Only addresses with http or https can be opened here.': '여기서는 http나 https로 시작하는 주소만 열 수 있습니다.',
   'This page is closed.': '이미 닫힌 페이지입니다.',
+  'The browser ended.': '브라우저가 꺼졌습니다.',
+  'The browser did not start: {e}': '브라우저가 켜지지 않았습니다: {e}',
+  'Novifex needs Google Chrome, Chromium or Microsoft Edge to show pages. Install one of them.': '페이지를 보여 주려면 Google Chrome, Chromium, Microsoft Edge 가운데 하나가 필요합니다. 하나를 설치해 주세요.',
   'The app is closing.': '앱을 닫는 중입니다.',
 
   // The desktop shell: src/terminal.rs
