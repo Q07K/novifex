@@ -39,7 +39,7 @@ const copy = ({ type }) => attempt(async () => {
 
 /* Its ground must not make the line higher than that of other code. */
 .colour > code {
-  margin-block: -2px;
+  margin-block: calc(-1 * var(--space-2));
 }
 
 .colour:hover {

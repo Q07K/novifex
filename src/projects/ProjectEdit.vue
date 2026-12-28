@@ -241,9 +241,9 @@ async function save() {
 /* The sizes are those of the row of tabs. */
 .tabs {
   display: flex;
-  gap: 6px;
+  gap: var(--space-6);
   height: calc(40px + var(--border-thin));
-  padding: 6px var(--space-12) 0;
+  padding: var(--space-6) var(--space-12) 0;
   box-shadow: inset 0 calc(-1 * var(--border-thin)) 0 var(--color-border);
 }
 

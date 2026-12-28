@@ -86,7 +86,7 @@ const tones = { good: 'success', warning: 'warning', bad: 'danger' }
 }
 
 .now > svg {
-  margin-top: 2px;
+  margin-top: var(--space-2);
   color: var(--color-info);
   animation: turn 1s linear infinite;
 }

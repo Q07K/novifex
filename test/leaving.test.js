@@ -37,7 +37,7 @@ test('the sizes in the picture are those of the page and of the window', async (
   const [, x, y] = /GRIP: \(f64, f64\) = \((\d+)\.0, (\d+)\.0\)/.exec(rust)
   assert.match(travel, new RegExp(`x: mouse\\.x - px\\(${x}\\), y: mouse\\.y - px\\(${y}\\)`))
   const [, top, high, , corner] = /TOP, HIGH, ROUND, CORNER, FOOT\] = \[(\d+), (\d+), (\d+), (\d+),/.exec(picture)
-  assert.match(bar, new RegExp(`padding: ${top}px var\\(--space-12\\) 0;`))
+  assert.match(bar, new RegExp(`padding: var\\(--space-${top}\\) var\\(--space-12\\) 0;`))
   assert.match(bar, new RegExp(`height: ${high}px;`))
   assert.match(pane, new RegExp(`min-height: ${/HEAD = (\d+)/.exec(picture)[1] - 1}px;`))
   assert.match(layout, new RegExp(`border-start-start-radius: ${corner}px;`))

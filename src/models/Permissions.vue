@@ -176,7 +176,7 @@ const problems = computed(() => there.value?.problems.filter((text) => !state.se
 }
 
 .right :deep(input) {
-  margin-top: 2px;
+  margin-top: var(--space-2);
 }
 
 .text {
