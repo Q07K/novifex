@@ -51,9 +51,7 @@ const done = computed(() => props.todo.filter((task) => task.state !== 'open').l
 ol {
   display: grid;
   gap: var(--space-4);
-  max-height: 200px;
   padding: var(--space-4) var(--space-8) var(--space-8);
-  overflow: auto;
   list-style: none;
 }
 
