@@ -57,5 +57,6 @@ AI가 고른 것. 써 보고 바꿀 수 있음
 
 ## 반영
 
-- 코드: 글꼴, 색, 크기, 기본 CSS에 반영함. 부품 코드와 와이어프레임의 화면은 아직 없음
+- 코드: 글꼴, 색, 크기, 기본 CSS에 반영함. 부품 코드와 화면은 아직 없음
+- 디자인: 와이어프레임 다섯 장을 앱의 모든 화면으로 바꿈(2026-12-25). `shared/design/app-screens.md`
 - 문서: `design/README.md`, `CONTRIBUTING.md`, `docs/reviewing.md`
