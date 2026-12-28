@@ -112,7 +112,7 @@ const order = (name, values) => invoke(name, values).catch((why) => {
 })
 /**
  * Makes an empty page that nobody sees yet, for addresses `outside` this computer or for those on it. It takes the place
- * of one with the same name. `see` gets its events.
+ * of one with the same name. `see` gets its events. Says whether we have to draw it, see `pagePicture`.
  */
 export function newPage(id, outside, see) {
   const events = new Channel()
@@ -121,6 +121,8 @@ export function newPage(id, outside, see) {
 }
 /** `act` is an `Act` of browser.rs, for example { go: 'http://localhost:3000/' }. */
 export const onPage = (id, act) => order('browser_do', { id, act })
+/** Waits for the next picture of a page that we draw, and gives the bytes of a JPEG file. */
+export const pagePicture = (id) => order('browser_picture', { id })
 /** One call of the DevTools protocol. */
 export const devtools = async (id, method, params = {}) => JSON.parse(await order('browser_devtools', { id, method, params: JSON.stringify(params) }))
 /** Closes what this window had open before it was loaded again. */

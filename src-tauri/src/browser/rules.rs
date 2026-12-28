@@ -10,16 +10,16 @@ use tauri::{AppHandle, Url};
 
 /// For pages of this computer, together with the port of the gate. "<-loopback>" also sends 169.254.x.x there, which the
 /// browser would keep for itself.
-const HELD: &str = concat!(
-    r#"--proxy-bypass-list="<-loopback>;localhost;*.localhost;localhost.;*.localhost.;127.0.0.0/8;[::1]" "#,
-    r#"--host-resolver-rules="MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE *.localhost, EXCLUDE localhost., "#,
-    r#"EXCLUDE *.localhost., EXCLUDE 127.*, EXCLUDE ::ffff:7f*, EXCLUDE ::1" "#,
-    "--webrtc-ip-handling-policy=disable_non_proxied_udp",
-);
+const HELD: &[&str] = &[
+    "--proxy-bypass-list=<-loopback>;localhost;*.localhost;localhost.;*.localhost.;127.0.0.0/8;[::1]",
+    concat!(
+        "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE *.localhost, EXCLUDE localhost., ",
+        "EXCLUDE *.localhost., EXCLUDE 127.*, EXCLUDE ::ffff:7f*, EXCLUDE ::1",
+    ),
+];
 /// For pages from outside, together with the port of their gate. Without the first part, the browser would connect to
 /// addresses of this computer by itself.
-const KEPT_OUT: &str =
-    r#"--proxy-bypass-list="<-loopback>" --webrtc-ip-handling-policy=disable_non_proxied_udp"#;
+const KEPT_OUT: &[&str] = &["--proxy-bypass-list=<-loopback>"];
 
 /// The person picked something in the page, see src/browser/page.js.
 pub const PICKED: &str = "Runtime.bindingCalled";
@@ -59,9 +59,12 @@ pub struct State {
 
 /// Why an address did not open, as `Event::At` tells it and src/browser/addresses.js knows it. These are numbers of
 /// WebView2. A view that is made in another way has to translate its own.
+pub const NOT_SAFE: i32 = 1;
 pub const NO_ANSWER: i32 = 7;
+pub const BROKEN: i32 = 9;
 pub const REFUSED: i32 = 12;
 pub const NO_SUCH_HOST: i32 = 13;
+pub const STOPPED: i32 = 14;
 
 thread_local! {
     /// The ports of the gates: of the one for pages of this computer, and of the one for pages from outside.
@@ -91,9 +94,14 @@ pub fn gate_port(app: &AppHandle, outside: bool) -> std::io::Result<u16> {
 }
 
 /// The flags that send a browser of the family of Chromium through its gate.
-pub fn flags(outside: bool, gate: u16) -> String {
+pub fn flags(outside: bool, gate: u16) -> Vec<String> {
     let more = if outside { KEPT_OUT } else { HELD };
-    format!("--proxy-server=socks5://127.0.0.1:{gate} {more}")
+    let mut all = vec![
+        format!("--proxy-server=socks5://127.0.0.1:{gate}"),
+        "--webrtc-ip-handling-policy=disable_non_proxied_udp".into(),
+    ];
+    all.extend(more.iter().map(|flag| (*flag).to_string()));
+    all
 }
 
 /// Asks the open pages about a host, those of this computer or those from outside. The gate does this from a thread of

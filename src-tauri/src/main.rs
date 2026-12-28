@@ -3,15 +3,11 @@
 mod alone;
 #[cfg_attr(
     not(windows),
-    expect(dead_code, reason = "no view of a page asks for it there yet")
+    expect(dead_code, reason = "some of it is only for the view that Windows has")
 )]
 mod browser;
 mod engine;
 mod frame;
-#[cfg_attr(
-    all(not(windows), not(test)),
-    expect(dead_code, reason = "no view of a page asks for it there yet")
-)]
 mod gate;
 mod job;
 #[cfg_attr(
@@ -55,6 +51,7 @@ fn main() {
             browser::browser_new,
             browser::browser_do,
             browser::browser_devtools,
+            browser::browser_picture,
             browser::browser_clear,
             browser::browser_ready,
             engine::watch,

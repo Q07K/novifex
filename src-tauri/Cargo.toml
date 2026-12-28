@@ -45,6 +45,9 @@ tauri = { version = "2", features = ["unstable"] }
 # The same dialogs as the window itself has, so nothing else has to be installed.
 rfd = { version = "0.18", default-features = false, features = ["gtk3"] }
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
 windows = "0.62"

@@ -1819,6 +1819,7 @@ dependencies = [
 name = "novifex-desktop"
 version = "0.0.0"
 dependencies = [
+ "libc",
  "novifex-rules",
  "novifex-wire",
  "rfd",
