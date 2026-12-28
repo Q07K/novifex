@@ -69,6 +69,27 @@ pub const GROUPS: [(&str, &str); 5] = [
     ("design", "artifact"),
 ];
 
+/// How much the model thinks before it answers. The names are those that servers take.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Effort {
+    Low,
+    Medium,
+    High,
+    Xhigh,
+}
+
+impl Effort {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+            Self::Xhigh => "xhigh",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct About {
     /// The folder the work happens in.
@@ -78,6 +99,9 @@ pub struct About {
     pub copy_of: Option<String>,
     pub server: String,
     pub model: String,
+    /// Without it, the server decides.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<Effort>,
     #[serde(default)]
     pub kind: Kind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -138,6 +162,9 @@ pub struct Usage {
     /// See `Limits::compact`. Only there if it was less than the window.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub compact: u32,
+    /// See `About::effort`. Most servers read the whole chat again when it changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<Effort>,
 }
 
 impl Usage {
@@ -214,10 +241,12 @@ pub enum Line {
     Mode {
         mode: Mode,
     },
-    /// The person switched to another model or server.
+    /// The person switched to another model or server, or to another effort.
     Moved {
         server: String,
         model: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        effort: Option<Effort>,
     },
     /// The chat goes on as it was right after line `to`. Nothing is deleted.
     Rewound {
@@ -559,9 +588,14 @@ impl Chat {
         let mut about = about.clone();
         for line in &self.lines {
             match line {
-                Line::Moved { server, model } => {
+                Line::Moved {
+                    server,
+                    model,
+                    effort,
+                } => {
                     about.server.clone_from(server);
                     about.model.clone_from(model);
+                    about.effort = *effort;
                 }
                 Line::Head { tools, .. } => about.add_groups(tools),
                 _ => {}
@@ -734,6 +768,7 @@ mod tests {
             Line::Moved {
                 server: "s".into(),
                 model: "m".into(),
+                effort: None,
             },
         ] {
             c.push(line).unwrap();
@@ -823,6 +858,7 @@ mod tests {
             took: Some((900, 1500)),
             window: 0,
             compact: 0,
+            effort: None,
         };
         for (line, json) in [
             (
@@ -836,6 +872,22 @@ mod tests {
                     about: About::default(),
                 },
                 r#"{"type":"opened","first":"a","about":{"folder":"","server":"","model":"","kind":"main"}}"#,
+            ),
+            (
+                Line::Moved {
+                    server: "s".into(),
+                    model: "m".into(),
+                    effort: None,
+                },
+                r#"{"type":"moved","server":"s","model":"m"}"#,
+            ),
+            (
+                Line::Moved {
+                    server: "s".into(),
+                    model: "m".into(),
+                    effort: Some(Effort::Xhigh),
+                },
+                r#"{"type":"moved","server":"s","model":"m","effort":"xhigh"}"#,
             ),
             (Line::Rewound { to: 3 }, r#"{"type":"rewound","to":3}"#),
             (said("hi"), r#"{"type":"said","text":"hi"}"#),

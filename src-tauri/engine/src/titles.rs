@@ -135,6 +135,8 @@ impl Inner {
         let (address, model) = pick.unwrap_or(own);
         let server_settings = settings.server_of(address).ok()?;
         let mut server = server_settings.connect(model, &self.home);
+        // With another one, the server would read the whole chat again.
+        server.effort = about.effort.filter(|_| pick.is_none());
         let window = self.window(&server_settings, &mut server, stop);
         let request = if pick.is_some() {
             title::apart(chat)
@@ -149,6 +151,7 @@ impl Inner {
             &reply,
             context::guess(&request),
             &server_settings.limits(window),
+            server.effort,
         ) {
             // The times in a chat say how fast its own model is.
             usage.took = usage.took.filter(|_| pick.is_none());

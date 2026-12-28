@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::testing::{FakeModel, Say, Temp};
-use novifex_wire::chat::{Command as C, Item, Mode as M, View, What, When};
+use novifex_wire::chat::{Command as C, Effort, Item, Mode as M, View, What, When};
 use novifex_wire::work;
 use serde_json::json;
 use std::sync::mpsc::{Receiver, channel};
@@ -897,6 +897,130 @@ fn another_model_takes_over_at_the_next_step() {
 }
 
 #[test]
+fn the_chosen_effort_counts_from_the_next_request_on() {
+    let run = json!({"command": "echo a"});
+    let t = Try::new(32768, vec![Say::Calls(vec![("run", run)]), Say::Text("ok")]);
+    let id = started(t.chat(C::Start(Start {
+        folder: t.work.path().to_string_lossy().into(),
+        text: "x".into(),
+        server: Some(t.model.address.clone()),
+        mode: Some(M::Ask),
+        effort: Some(Effort::Low),
+        ..Start::default()
+    })));
+    let ask = t.until_asked().id;
+    let chat = id.clone();
+    let set = |effort| {
+        let chat = chat.clone();
+        t.chat(C::SetEffort { chat, effort }).unwrap();
+    };
+    set(Some(Effort::High));
+    let view = t.view(&id);
+    // What the server has read is still that of the former one.
+    let told = (view.card.effort, view.meter.effort);
+    assert_eq!(told, (Some(Effort::High), Some(Effort::Low)));
+    let (verdict, note) = (Verdict::Once, String::new());
+    t.chat(C::Decide { ask, verdict, note }).unwrap();
+    t.until_state(&id, State::Idle);
+    assert_eq!(t.view(&id).meter.effort, Some(Effort::High));
+    // Whatever begins with this chat goes on with its effort, or the server would read all of it again.
+    let side = started(t.chat(C::Side {
+        chat: id.clone(),
+        text: "why?".into(),
+        pictures: Vec::new(),
+    }));
+    t.until_state(&side, State::Idle);
+    set(None);
+    let lines = t.desk.inner().room(&id).unwrap().chat().lines().len();
+    set(None);
+    let again = t.desk.inner().room(&id).unwrap().chat().lines().len();
+    assert_eq!(lines, again, "the same choice is not noted twice");
+    t.chat(C::Send {
+        chat: id.clone(),
+        text: "And now".into(),
+        when: When::Now,
+        seen: None,
+        pictures: Vec::new(),
+    })
+    .unwrap();
+    // Every choice told that the chat rests, too.
+    t.until_state(&id, State::Reading);
+    t.until_state(&id, State::Idle);
+    let seen = t.model.seen.lock().unwrap();
+    let sent: Vec<_> = seen.iter().map(|r| r["reasoning_effort"].clone()).collect();
+    assert_eq!(
+        sent,
+        [json!("low"), json!("high"), json!("high"), json!(null)]
+    );
+}
+
+#[test]
+fn a_server_that_refuses_the_effort_is_told_so() {
+    let refused = Say::Error(
+        400,
+        "reasoning_effort: Input should be 'low', 'medium' or 'high'",
+    );
+    let t = Try::new(32768, vec![refused]);
+    let id = started(t.chat(C::Start(Start {
+        folder: t.work.path().to_string_lossy().into(),
+        text: "x".into(),
+        server: Some(t.model.address.clone()),
+        effort: Some(Effort::Xhigh),
+        ..Start::default()
+    })));
+    t.until_state(&id, State::Failed);
+    let chat = t.desk.inner().room(&id).unwrap().chat();
+    assert!(
+        matches!(chat.last(), Line::Failed { reason } if reason.starts_with("The model does not take this thinking level. ")),
+        "{:?}",
+        chat.last()
+    );
+}
+
+#[test]
+fn another_model_begins_with_the_effort_of_its_server() {
+    let t = Try::new(32768, vec![Say::Text("Done.")]);
+    let id = t.start("x", M::All);
+    t.until_state(&id, State::Idle);
+    let effort = Some(Effort::Low);
+    let chat = id.clone();
+    t.chat(C::SetEffort { chat, effort }).unwrap();
+    let model = t.view(&id).card.model;
+    let to = |model: &str| C::SetModel {
+        chat: id.clone(),
+        server: t.model.address.clone(),
+        model: model.into(),
+    };
+    t.chat(to(&model)).unwrap();
+    assert_eq!(t.view(&id).card.effort, effort);
+    t.chat(to("other")).unwrap();
+    assert_eq!(t.view(&id).card.effort, None);
+}
+
+#[test]
+fn a_title_is_asked_for_with_the_effort_of_the_chat() {
+    let t = Try::new(32768, vec![Say::Text("Done."), Say::Text("Fix the login")]);
+    let hello = Command::Hello {
+        app: "test".into(),
+        version: VERSION,
+    };
+    t.desk.order(hello).unwrap();
+    started(t.chat(C::Start(Start {
+        folder: t.work.path().to_string_lossy().into(),
+        text: "The login is broken".into(),
+        server: Some(t.model.address.clone()),
+        effort: Some(Effort::Medium),
+        ..Start::default()
+    })));
+    t.until(|e| {
+        matches!(e, Event::Chat(chat::Event::Card(c)) if c.title == "Fix the login").then_some(())
+    });
+    let seen = t.model.seen.lock().unwrap();
+    let sent: Vec<_> = seen.iter().map(|r| r["reasoning_effort"].clone()).collect();
+    assert_eq!(sent, ["medium", "medium"]);
+}
+
+#[test]
 fn a_large_window_is_used_whole_before_room_is_made() {
     let t = Try::new(1 << 20, vec![Say::Text("Done.")]);
     let id = t.start("x", M::All);
@@ -1063,7 +1187,7 @@ fn tokens_count_as_soon_as_the_server_names_any() {
         ..Default::default()
     };
     let counted = |prompt, written| {
-        crate::drive::usage(&reply(prompt, written), 5, &Limits::new(4096)).is_some()
+        crate::drive::usage(&reply(prompt, written), 5, &Limits::new(4096), None).is_some()
     };
     // Some name no prompt if they still knew all of it.
     assert!(counted(0, 9) && counted(9, 0));

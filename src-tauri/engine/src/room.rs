@@ -874,6 +874,7 @@ impl Now {
             state: self.state,
             server: about.server,
             model: about.model,
+            effort: about.effort.map(show::effort),
             with: about.with,
             guest: about.guest,
             chosen: about.chosen,

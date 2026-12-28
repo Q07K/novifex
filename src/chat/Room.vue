@@ -8,6 +8,7 @@ import { hasCanvas, isRead, isSeen, offer, open, openAside } from '../layout/lay
 import { boxOf } from '../layout/same.js'
 import { lookOf } from '../layout/states.js'
 import { aroundOf, toolsFor } from '../layout/around.js'
+import { seen } from '../models/check.js'
 import { look } from '../models/choices.js'
 import { addPiece, draftOf } from '../pieces.js'
 import Place from '../projects/Place.vue'
@@ -26,6 +27,8 @@ import GoOn from './GoOn.vue'
 import HandOver from './HandOver.vue'
 import { taskFor } from './helpers.js'
 import Activity from './Activity.vue'
+import Level from './Level.vue'
+import { canChoose } from './levels.js'
 import Meter from './Meter.vue'
 import MessageBox from './MessageBox.vue'
 import Pick from './Pick.vue'
@@ -126,10 +129,19 @@ const model = computed({
     attempt(() => act('set_model', { server, model: name }))
   },
 })
+const level = computed({
+  get: () => card.value.effort ?? '',
+  set: (value) => attempt(() => act('set_effort', { effort: value || null })),
+})
 const isLost = computed(() => hasLostServer(card.value))
 const models = computed(() => modelsWith(isLost.value ? [] : [card.value.server, card.value.model]).map((option) => ({ ...option, disabled: !JSON.parse(option.value)[1] })))
 const tools = computed(() => (card.value.guest ? null : (card.value.with ?? [])))
 const isLookOnly = computed(() => ['side', 'agent'].includes(card.value.kind))
+const hasLevels = computed(() => {
+  const { server, model, guest, effort } = card.value
+  if (isLookOnly.value || guest) return false
+  return Boolean(effort) || canChoose(seen[server], model, state.settings.values.servers?.find(({ address }) => address === server)?.model)
+})
 const sum = isLookOnly.value ? ref(null) : useSum(() => card.value)
 const changes = computed(() => (sum.value ? sumOf(sum.value) : t('changes')))
 
@@ -296,6 +308,7 @@ watch(() => props.at, goToLine)
            </template>
             <span class="tail">
               <Pick v-if="!isLookOnly && !card.guest" v-model="model" :label="t('model')" :options="models" :empty="t('noModel')" @open="look">{{ t('modelMoved') }}</Pick>
+              <Level v-if="hasLevels" v-model="level" :meter="view.meter" />
               <Meter :view="view" />
             </span>
           </template>

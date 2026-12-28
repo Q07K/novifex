@@ -51,6 +51,7 @@ fn replied(text: &str, calls: &[(u32, &str, Value)], took: Option<(u32, u32)>) -
             took,
             window: 0,
             compact: 0,
+            effort: None,
         }),
     }
 }
@@ -143,6 +144,7 @@ fn work_belongs_to_the_model_that_did_it() {
     let moved = |model: &str| Line::Moved {
         server: "http://a/v1".into(),
         model: model.into(),
+        effort: None,
     };
     let done = || replied("Done.", &[], None);
     let lines = vec![
@@ -180,6 +182,7 @@ fn a_switch_at_work_leaves_the_former_model_what_it_did() {
     let moved = || Line::Moved {
         server: "http://a/v1".into(),
         model: "large".into(),
+        effort: None,
     };
     let look = |took| replied("", &[(1, "read", json!({}))], took);
     let wrong = || answered(1, false, "There is no such file.");

@@ -3,11 +3,12 @@
 use crate::changes::{By, TOO_LARGE, is_too_large};
 use crate::exec::{Folder, Shell, Writes};
 use crate::room::{Room, said};
+use crate::show;
 use crate::tools::{At, Does, Host, Outcome};
 use novifex_model::{Error, Reply, Server, Stop, ask, calls_in_text};
 use novifex_rules::context::{self, Limits, Next, Request};
 use novifex_rules::policy::{self, Mode, Touch, Trust, Verdict as Judged};
-use novifex_rules::record::{Call, Chat, Line, Picture, Usage, Why};
+use novifex_rules::record::{Call, Chat, Effort, Line, Picture, Usage, Why};
 use novifex_rules::{guard, repeat};
 use novifex_wire::chat::{Meter, Queued, State, Verdict};
 use serde_json::Value;
@@ -254,7 +255,19 @@ impl Work<'_> {
                     }
                     Sent::TooLong
                 }
-                Err(error) => Sent::Failed(error.to_string()),
+                Err(error) => {
+                    let why = error.to_string();
+                    // The server names the field that it does not take.
+                    let is_effort =
+                        self.server.effort.is_some() && why.contains("reasoning_effort");
+                    Sent::Failed(if is_effort {
+                        format!(
+                            "The model does not take this thinking level. Choose another one. {why}"
+                        )
+                    } else {
+                        why
+                    })
+                }
             });
         }
     }
@@ -263,11 +276,15 @@ impl Work<'_> {
         let room = self.room;
         room.forget_draft();
         if reply.prompt > 0 {
+            let now = usage(&reply, guess, &self.limits, self.server.effort);
+            let speed = now.and_then(show::speed_of);
             room.set_meter(Meter {
                 used: reply.prompt + reply.written,
                 window: self.limits.window,
                 clears_at: self.limits.clears_at(),
                 sums_at: self.limits.sums_at(),
+                effort: self.server.effort.map(show::effort),
+                speed: speed.unwrap_or_else(|| show::speed(&room.chat())),
             });
         }
         if reply.cut {
@@ -283,7 +300,7 @@ impl Work<'_> {
             let names: Vec<String> = self.tools.iter().map(|t| t.tool().name).collect();
             (reply.text, reply.calls) = calls_in_text(&reply.text, &names);
         }
-        let usage = usage(&reply, guess, &self.limits);
+        let usage = usage(&reply, guess, &self.limits, self.server.effort);
         let first = room.chat().next_id();
         let calls = reply
             .calls
@@ -305,7 +322,7 @@ impl Work<'_> {
 
     /// Counts a request whose reply does not stand in the record as one.
     fn spent(&self, reply: &Reply, guess: u32) -> Result<(), String> {
-        usage(reply, guess, &self.limits).map_or(Ok(()), |usage| {
+        usage(reply, guess, &self.limits, self.server.effort).map_or(Ok(()), |usage| {
             self.room.add(Line::Spent { usage }).map(drop)
         })
     }
@@ -535,7 +552,7 @@ impl Work<'_> {
 }
 
 /// What a request cost, if the server tells. Some leave out the prompt if they still knew all of it.
-pub fn usage(reply: &Reply, guess: u32, limits: &Limits) -> Option<Usage> {
+pub fn usage(reply: &Reply, guess: u32, limits: &Limits, effort: Option<Effort>) -> Option<Usage> {
     (reply.prompt > 0 || reply.written > 0).then_some(Usage {
         prompt: reply.prompt,
         cached: reply.cached,
@@ -543,6 +560,7 @@ pub fn usage(reply: &Reply, guess: u32, limits: &Limits) -> Option<Usage> {
         guess,
         took: reply.took,
         window: limits.window,
+        effort,
         compact: if limits.compact < limits.window {
             limits.compact
         } else {

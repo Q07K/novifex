@@ -130,6 +130,13 @@ pub enum Command {
         server: String,
         model: String,
     },
+    /// How much the model thinks from its next request on. Without it, the server decides. `SetModel` takes it back,
+    /// because another model may not know it.
+    SetEffort {
+        chat: String,
+        #[serde(default)]
+        effort: Option<Effort>,
+    },
     /// Groups of tools that a running chat gets from now on, named as in `Start`. It keeps those it has.
     Give {
         chat: String,
@@ -171,6 +178,9 @@ pub struct Start {
     pub server: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// Without it, the server decides.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<Effort>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<Mode>,
     /// Work in a new worktree of the folder's repository.
@@ -226,6 +236,16 @@ pub enum Mode {
     #[default]
     Ask,
     All,
+}
+
+/// How much the model thinks before it answers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Effort {
+    Low,
+    Medium,
+    High,
+    Xhigh,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -402,6 +422,9 @@ pub struct Card {
     pub state: State,
     pub server: String,
     pub model: String,
+    /// Without it, the server decides.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<Effort>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub with: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -558,6 +581,12 @@ pub struct Meter {
     /// From this many tokens on, the older part is summed up.
     #[serde(default)]
     pub sums_at: u32,
+    /// With which effort the server has read the chat. With another one, most read all of it again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<Effort>,
+    /// Tokens that it read in a second when it last read many. 0 if nobody knows.
+    #[serde(default)]
+    pub speed: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

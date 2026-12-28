@@ -279,6 +279,7 @@ impl Inner {
         | C::Remove { chat }
         | C::SetMode { chat, .. }
         | C::SetModel { chat, .. }
+        | C::SetEffort { chat, .. }
         | C::Give { chat, .. } = &command
             && self.tests.store.exists(chat)
         {
@@ -481,7 +482,33 @@ impl Inner {
                 chat,
                 server,
                 model,
-            } => self.note(&chat, Line::Moved { server, model })?,
+            } => {
+                let about = self.room(&chat)?.chat().about();
+                // It was chosen for the former model.
+                let same = (&server, &model) == (&about.server, &about.model);
+                let effort = about.effort.filter(|_| same);
+                let line = Line::Moved {
+                    server,
+                    model,
+                    effort,
+                };
+                self.note(&chat, line)?
+            }
+            C::SetEffort { chat, effort } => {
+                let about = self.room(&chat)?.chat().about();
+                if about.guest.is_some() {
+                    return Err("Another program works on this chat.".into());
+                }
+                let effort = effort.map(show::effort_from_wire);
+                if effort != about.effort {
+                    let line = Line::Moved {
+                        server: about.server,
+                        model: about.model,
+                        effort,
+                    };
+                    self.note(&chat, line)?;
+                }
+            }
             C::Give { chat, with } => self.room(&chat)?.give(with)?,
             C::SetMode { chat, mode } => {
                 let room = self.room(&chat)?;
@@ -589,6 +616,7 @@ impl Inner {
                 state: row.state,
                 server: row.about.server,
                 model: row.about.model,
+                effort: row.about.effort.map(show::effort),
                 with: row.about.with,
                 guest: row.about.guest,
                 chosen: row.about.chosen,
@@ -652,6 +680,7 @@ impl Inner {
             copy_of,
             server: server.address,
             model,
+            effort: start.effort.map(show::effort_from_wire),
             kind: Kind::Main,
             parent: None,
             with: start.with,
@@ -931,11 +960,12 @@ impl Inner {
                 .then(|| self.ready(room, &about, &folder, &limits))
                 .transpose()
         };
-        let using = std::cell::RefCell::new((about.server.clone(), about.model.clone()));
+        let using =
+            std::cell::RefCell::new((about.server.clone(), about.model.clone(), about.effort));
         let moved = || {
-            let card = room.card();
-            let now = (card.server, card.model);
-            (using.replace(now.clone()) != now).then(|| self.connect(&room.chat().about(), &stop))
+            let about = room.about();
+            let now = (about.server.clone(), about.model.clone(), about.effort);
+            (using.replace(now.clone()) != now).then(|| self.connect(&about, &stop))
         };
         let skill = |text: &str| self.skill(&about, text);
         let hand_over = |role: &str, task: &str| self.hand_over(room, role, task, &stop);
@@ -1006,6 +1036,7 @@ impl Inner {
         let settings = Settings::load(&self.home, about.folder.as_ref());
         let settings = settings.server_of(&about.server)?;
         let mut server = settings.connect(&about.model, &self.home);
+        server.effort = about.effort;
         let limits = settings.limits(self.window(&settings, &mut server, stop));
         Ok((server, limits))
     }
@@ -1077,13 +1108,15 @@ impl Inner {
             Some((pick.clone(), from))
         });
         let (mut server, mut model, mut chosen) = (own.server.clone(), own.model.clone(), None);
-        let mut guest = own.guest.clone();
+        let (mut guest, mut effort) = (own.guest.clone(), own.effort);
         if let Some((pick, from)) = pick {
             let other = settings.server_of(&pick.server)?;
             let there = probe(&other.connect(&pick.model, &self.home), stop)
                 .is_ok_and(|p| p.models.is_empty() || p.models.contains(&pick.model));
             if there {
                 (server, model, chosen) = (other.address, pick.model, Some(from.to_string()));
+                // That was chosen for another model.
+                effort = None;
                 // A model of ours means that our own engine does the work.
                 guest = None;
             } else if by_hand {
@@ -1101,6 +1134,7 @@ impl Inner {
         let about = About {
             server,
             model,
+            effort,
             chosen,
             guest,
             kind: Kind::Agent,

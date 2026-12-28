@@ -8,7 +8,7 @@ use novifex_rules::record::{self, Chat, Line, Nudge, Usage, Why};
 use novifex_rules::share::{self, Share};
 use novifex_rules::todo;
 use novifex_wire::chat::{
-    Call, Context, Freed, Item, Kind, Meter, Mode, Part, Piece, Purpose, Spent, Todo, What,
+    Call, Context, Effort, Freed, Item, Kind, Meter, Mode, Part, Piece, Purpose, Spent, Todo, What,
 };
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -254,6 +254,7 @@ pub fn meter(chat: &Chat) -> Meter {
         prompt,
         reply,
         window,
+        effort: read_with,
         ..
     } = usage;
     let limits = limits(chat, usage);
@@ -262,7 +263,34 @@ pub fn meter(chat: &Chat) -> Meter {
         window,
         clears_at: limits.as_ref().map_or(0, Limits::clears_at),
         sums_at: limits.as_ref().map_or(0, Limits::sums_at),
+        effort: read_with.map(effort),
+        speed: speed(chat),
     }
+}
+
+/// So many tokens say how fast a server reads. With fewer, most of the wait is for something else.
+const MANY: u32 = 2000;
+
+/// How many tokens the server read in a second when it last read many for this chat with its present model.
+pub fn speed(chat: &Chat) -> u32 {
+    let about = chat.about();
+    let mut lines = chat.lines().iter().rev();
+    let own = lines.by_ref().take_while(
+        |line| !matches!(line, Line::Moved { server, model, .. } if (server, model) != (&about.server, &about.model)),
+    );
+    let mut usages = own.filter_map(|line| match line {
+        Line::Replied { usage, .. } => *usage,
+        Line::Spent { usage } => Some(*usage),
+        _ => None,
+    });
+    usages.find_map(speed_of).unwrap_or(0)
+}
+
+/// The same for one request, if it says anything about it.
+pub fn speed_of(usage: Usage) -> Option<u32> {
+    let new = usage.prompt.saturating_sub(usage.cached);
+    let (wait, _) = usage.took.filter(|(wait, _)| new >= MANY && *wait > 0)?;
+    u32::try_from(u64::from(new) * 1000 / u64::from(wait)).ok()
 }
 
 /// So many pieces of one part have a row of their own.
@@ -512,6 +540,24 @@ pub fn from_wire(mode: Mode) -> policy::Mode {
         Mode::Look => policy::Mode::Look,
         Mode::Ask => policy::Mode::Ask,
         Mode::All => policy::Mode::All,
+    }
+}
+
+pub fn effort(effort: record::Effort) -> Effort {
+    match effort {
+        record::Effort::Low => Effort::Low,
+        record::Effort::Medium => Effort::Medium,
+        record::Effort::High => Effort::High,
+        record::Effort::Xhigh => Effort::Xhigh,
+    }
+}
+
+pub fn effort_from_wire(effort: Effort) -> record::Effort {
+    match effort {
+        Effort::Low => record::Effort::Low,
+        Effort::Medium => record::Effort::Medium,
+        Effort::High => record::Effort::High,
+        Effort::Xhigh => record::Effort::Xhigh,
     }
 }
 

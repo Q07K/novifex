@@ -170,6 +170,14 @@ fn body(server: &Server, request: &Request, at_most: u32) -> Value {
             body[key] = value;
         }
     }
+    // The choice for this chat counts more than what the settings say about every chat.
+    if let Some(effort) = server.effort {
+        body["reasoning_effort"] = json!(effort.name());
+        let own = body.get_mut("chat_template_kwargs");
+        if let Some(own) = own.and_then(|own| own.get_mut("reasoning_effort")) {
+            *own = json!(effort.name());
+        }
+    }
     body
 }
 
@@ -564,7 +572,7 @@ impl Stream {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use novifex_rules::record::{Call, Picture, Tool};
+    use novifex_rules::record::{Call, Effort, Picture, Tool};
     use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpListener;
     use std::sync::mpsc;
@@ -716,6 +724,24 @@ mod tests {
             ),
             (Some(100), Some("read"))
         );
+    }
+
+    #[test]
+    fn the_effort_of_a_chat_counts_more_than_the_settings() {
+        let mut server = Server::default();
+        let sent = |server: &Server| body(server, &request(), 100);
+        assert!(sent(&server).get("reasoning_effort").is_none());
+        server.effort = Some(Effort::Xhigh);
+        assert_eq!(sent(&server)["reasoning_effort"], "xhigh");
+        assert!(sent(&server).get("chat_template_kwargs").is_none());
+        let extra = r#"{"reasoning_effort": "low", "chat_template_kwargs": {"reasoning_effort": "low", "a": 1}}"#;
+        server.quirks.extra = Some(extra.into());
+        let body = sent(&server);
+        assert_eq!(body["reasoning_effort"], "xhigh");
+        let own = json!({"reasoning_effort": "xhigh", "a": 1});
+        assert_eq!(body["chat_template_kwargs"], own);
+        server.effort = None;
+        assert_eq!(sent(&server)["reasoning_effort"], "low");
     }
 
     #[test]

@@ -411,8 +411,13 @@ fn read_on(path: &Path, id: &str, mut row: Option<Row>) -> Option<Row> {
                 row.changed = at;
                 match line {
                     Line::Titled { title } => row.title = title,
-                    Line::Moved { server, model } => {
+                    Line::Moved {
+                        server,
+                        model,
+                        effort,
+                    } => {
                         (row.about.server, row.about.model) = (server, model);
+                        row.about.effort = effort;
                     }
                     Line::Head { tools, .. } => row.about.add_groups(&tools),
                     line if line.is_aside() => {}
