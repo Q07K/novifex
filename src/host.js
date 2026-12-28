@@ -1,8 +1,9 @@
 // What only the desktop app can do. In an ordinary browser ("npm run dev") there are simple stand-ins.
 import { Channel, invoke } from '@tauri-apps/api/core'
+import { inApp, system } from './system.js'
 import { nameOf } from './terminal/names.js'
 
-export const inApp = '__TAURI_INTERNALS__' in window
+export { inApp }
 
 // In a browser, the windows of the app reach each other through this channel. Each has its name as its label.
 const label = inApp ? '' : (window.name ||= crypto.randomUUID())
@@ -39,7 +40,7 @@ export async function tell(order) {
 /** The path of a folder, or null. */
 export const pickFolder = () => (inApp ? invoke('pick_folder') : Promise.resolve(window.prompt('Folder')))
 
-/** Opens a web address in the person's browser, or shows an existing file in the Explorer. */
+/** Opens a web address in the person's browser, or shows an existing file in its folder. Fails if nothing opened. */
 export const openOutside = (target) => (inApp ? invoke('open_outside', { target }) : void window.open(target, '_blank', 'noopener'))
 
 /** Blinks in the taskbar if the window is not in front. */
@@ -80,7 +81,7 @@ export async function windowAt(screenX, screenY) {
 }
 
 /** Whether something can hang at the mouse outside of the window. So far only Windows does that, see src-tauri/src/leaving.rs. */
-export const hangs = inApp && navigator.userAgent.includes('Windows')
+export const hangs = inApp && system === 'windows'
 /** Takes a picture of this window as it is now. */
 export const leavingTake = () => invoke('leaving_take')
 /** `bytes` is what stands above the page in the new window, as `leaving_show` there wants it. */
@@ -132,7 +133,7 @@ export const readyPages = (ports) => (inApp ? order('browser_ready', { ports }) 
 
 // Terminals, see src-tauri/src/terminal.rs. `id` is the name that its tab gives to a terminal. It goes on while the tab
 // is hidden, moves to another window or loads again.
-const shellName = (id) => nameOf(id, navigator.userAgent.includes('Windows'))
+const shellName = (id) => nameOf(id, system === 'windows')
 /** What the person can choose from, the best one first: [{id, name}]. Empty outside the app, where there are no terminals. */
 export const shells = async () => (inApp ? (await order('terminal_shells')).map((id) => ({ id, name: shellName(id) })) : [])
 /**

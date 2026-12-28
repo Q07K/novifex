@@ -1,3 +1,4 @@
+import { FILES } from '../system.js'
 import { words } from '../words.js'
 
 export const t = words({
@@ -61,7 +62,7 @@ export const t = words({
     zoomSelection: 'Show the selection',
     more: 'More',
     save: 'Save now',
-    showFile: 'Show the file in the Explorer',
+    showFile: `Show the file in ${FILES.en}`,
     surface: 'Design. Draw with the tools above, or pick layers in the list.',
     // Before and after
     version: 'Version',
@@ -223,7 +224,7 @@ export const t = words({
     zoomSelection: '고른 것 보기',
     more: '더 보기',
     save: '지금 저장',
-    showFile: '탐색기에서 파일 보기',
+    showFile: `${FILES.ko}에서 파일 보기`,
     surface: '디자인. 위의 도구로 그리거나 레이어 목록에서 고르세요.',
     version: '버전',
     before: '바꾸기 전',
