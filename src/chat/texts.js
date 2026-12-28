@@ -1,3 +1,4 @@
+import { FILES } from '../system.js'
 import { computed } from 'vue'
 import { titleFromEngine } from '../engine-words.js'
 import { language, words } from '../words.js'
@@ -198,7 +199,7 @@ export const t = words({
     copyColour: 'Copy {value}',
     enlarge: 'Show large',
     large: 'Show large: {name}',
-    explore: 'Show in the Explorer',
+    explore: `Show in ${FILES.en}`,
     openOutside: 'Open in your own browser',
     pictureWeb: 'Picture from {host}, not loaded',
     pictureMissing: '{path} is not in the folder. It appears here once it is.',
@@ -507,7 +508,7 @@ export const t = words({
     copyColour: '{value} 복사',
     enlarge: '크게 보기',
     large: '크게 보기: {name}',
-    explore: '탐색기에서 보기',
+    explore: `${FILES.ko}에서 보기`,
     openOutside: '내 브라우저에서 열기',
     pictureWeb: '{host}에 있는 그림이라 불러오지 않았습니다',
     pictureMissing: '폴더에 {path} 파일이 없습니다. 생기면 여기에 바로 나옵니다.',

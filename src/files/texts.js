@@ -1,3 +1,4 @@
+import { FILES } from '../system.js'
 import { words } from '../words.js'
 
 export const t = words({
@@ -36,7 +37,7 @@ export const t = words({
 
     alone: 'Open in a new tab',
     toChat: 'Add to the chat',
-    explorer: 'Show in Explorer',
+    explorer: `Show in ${FILES.en}`,
     copyPath: 'Copy the path',
     copyShort: 'Copy the path within the folder',
     terminal: 'Open a terminal here',
@@ -117,7 +118,7 @@ export const t = words({
 
     alone: '새 탭으로 열기',
     toChat: '채팅에 넣기',
-    explorer: '탐색기에서 보기',
+    explorer: `${FILES.ko}에서 보기`,
     copyPath: '경로 복사',
     copyShort: '상대 경로 복사',
     terminal: '여기서 터미널 열기',
