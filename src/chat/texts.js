@@ -97,6 +97,8 @@ export const t = words({
     levelAbout_xhigh: 'For hard problems. Takes the longest',
     levelCost: 'A change reads the chat again: {tokens} tokens.',
     levelMoved: 'Your next message reads the chat again: {tokens} tokens.',
+    levelMaybe: 'Your next message may read the chat again: {tokens} tokens.',
+    levelAtMost: 'Up to about\u00a0{time}.',
     levelTime: 'About\u00a0{time}.',
     levelOwn: 'Use the default of the server',
     // Messages
@@ -409,6 +411,8 @@ export const t = words({
     levelAbout_xhigh: '어려운 문제에. 가장 오래 걸림',
     levelCost: '바꾸면 앞 대화 {tokens}토큰을 다시 읽습니다.',
     levelMoved: '다음 메시지 때 앞 대화 {tokens}토큰을 다시 읽습니다.',
+    levelMaybe: '다음 메시지 때 앞 대화 {tokens}토큰을 다시 읽을 수 있습니다.',
+    levelAtMost: '길면 약\u00a0{time}',
     levelTime: '약\u00a0{time}',
     levelOwn: '서버 기본값 쓰기',
     message: '메시지',

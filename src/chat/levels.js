@@ -15,8 +15,10 @@ export function levelAfter(key, level) {
 
 /**
  * What a change costs: the server reads the whole chat again. null while it has read nothing.
- * { tokens, time, moved }: `time` in milliseconds or null if nobody knows how fast it reads, `moved` if the next message already costs it.
+ * { tokens, time, moved, maybe }: `time` in milliseconds or null if nobody knows how fast it reads, `moved` if the next message already costs it,
+ * `maybe` if the server has read the chat with this level before. It may still have that, but nobody can ask it.
  */
-export function costOf({ used, effort = '', speed }, level) {
-  return used ? { tokens: used, time: speed ? (1000 * used) / speed : null, moved: effort !== level } : null
+export function costOf({ used, effort = '', earlier = [], speed }, level) {
+  const moved = effort !== level
+  return used ? { tokens: used, time: speed ? (1000 * used) / speed : null, moved, maybe: moved && earlier.includes(level || null) } : null
 }

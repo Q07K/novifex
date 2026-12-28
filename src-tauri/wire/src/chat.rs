@@ -570,7 +570,7 @@ pub struct Spent {
 }
 
 /// How full the context window is, in tokens.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Meter {
     pub used: u32,
     pub window: u32,
@@ -584,6 +584,9 @@ pub struct Meter {
     /// With which effort the server has read the chat. With another one, most read all of it again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effort: Option<Effort>,
+    /// With which other efforts it has read the chat before, `null` for its own default. It may still have what it read then.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub earlier: Vec<Option<Effort>>,
     /// Tokens that it read in a second when it last read many. 0 if nobody knows.
     #[serde(default)]
     pub speed: u32,
