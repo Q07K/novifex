@@ -56,7 +56,41 @@ pub fn show_quietly(window: &WebviewWindow) -> tauri::Result<()> {
     window.show()
 }
 
+/// The place of the mouse inside a window, in physical pixels, if the window is the one that a person sees there. Another
+/// program can be on top.
+#[cfg(target_os = "linux")]
+pub fn seen_at(_x: i32, _y: i32) -> impl Fn(&Window) -> Option<(i32, i32)> {
+    use gtk::prelude::{DeviceExt, SeatExt, WidgetExt};
+    let mouse = gtk::gdk::Display::default()
+        .and_then(|display| display.default_seat())
+        .and_then(|seat| seat.pointer());
+    let found = mouse.and_then(|mouse| {
+        // It is one of ours or none.
+        let top = mouse.window_at_position().0?.toplevel();
+        let (_, x, y, _) = top.device_position(&mouse);
+        let scale = top.scale_factor();
+        Some((top, (x * scale, y * scale)))
+    });
+    move |window| {
+        let window = window.gtk_window().ok()?.window()?;
+        let (top, place) = found.as_ref()?;
+        (window == *top).then_some(*place)
+    }
+}
+
 /// Nobody can say yet what is on top there. So a tab that is dropped over another window gets one of its own.
-pub fn seen_at(_x: i32, _y: i32) -> impl Fn(&Window) -> bool {
-    |_| false
+#[cfg(not(target_os = "linux"))]
+pub fn seen_at(_x: i32, _y: i32) -> impl Fn(&Window) -> Option<(i32, i32)> {
+    |_| None
+}
+
+/// Whether a window only hears of the mouse on another one when no button is down any more. So it is with Wayland.
+pub fn hears_late() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        use gtk::gdk::prelude::DisplayExtManual;
+        gtk::gdk::Display::default().is_some_and(|display| display.backend().is_wayland())
+    }
+    #[cfg(not(target_os = "linux"))]
+    false
 }

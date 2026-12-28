@@ -20,8 +20,11 @@ export const drag = reactive({
   y: 0,
   /** Where they would go: { pane, side } or { pane, before }. `row` is the row of tabs under the mouse; anything else has the box to show. */
   target: null,
-  /** The mouse is outside. Letting go opens a window. */
+  /** The mouse is outside. Letting go opens a window, unless it is `over` another one. */
   out: false,
+  over: false,
+  /** Whether it is over another one shows only when it is let go. */
+  late: false,
   /** For a moment at the start, the window is pictured as it is. Nothing of the drag may be seen yet. */
   taken: true,
 })
@@ -76,7 +79,7 @@ function targetAt(x, y, moving = []) {
 const rowOf = (pane) => document.getElementById(`row-${pane}`)
 
 function reset() {
-  Object.assign(drag, { at: null, count: 1, tabs: [], target: null, out: false, taken: true })
+  Object.assign(drag, { at: null, count: 1, tabs: [], target: null, out: false, over: false, late: false, taken: true })
 }
 
 /** The click that follows when the button comes up belongs to the drag. */
@@ -130,9 +133,10 @@ export function startDrag(event, at, tab = '') {
   async function lookOutside(x, y) {
     if (asking) return
     asking = true
-    const { window: under } = await windowAt(x, y).catch(() => ({}))
+    const { window: under, late = false } = await windowAt(x, y).catch(() => ({}))
     asking = false
     if (!drag.at || !drag.out) return
+    Object.assign(drag, { over: Boolean(under), late })
     tellOther(under?.label ?? '', { x: under?.x, y: under?.y })
     small?.away(Boolean(under))
   }
@@ -165,6 +169,7 @@ export function startDrag(event, at, tab = '') {
     }
     small?.away(true)
     // Around this window, letting go does nothing. So the other one shows no place either.
+    drag.over = false
     tellOther('')
   }
 

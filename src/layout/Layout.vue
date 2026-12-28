@@ -23,8 +23,8 @@ import TabCard from './TabCard.vue'
 import TabView from './TabView.vue'
 
 const t = words({
-  en: { starting: 'Starting…', opening: 'Opening…', width: 'Width of the list', size: 'Size of the panes', left: 'Split to the left', right: 'Split to the right', top: 'Split upwards', bottom: 'Split downwards', window: 'Let go to open it in a window of its own', windows: 'Let go to open them in a window of their own', more: 'and {n} more', back: 'Close the list' },
-  ko: { starting: '시작하는 중…', opening: '여는 중…', width: '목록의 너비', size: '칸의 크기', left: '왼쪽으로 나누기', right: '오른쪽으로 나누기', top: '위로 나누기', bottom: '아래로 나누기', window: '놓으면 새 창에서 열립니다', windows: '놓으면 모두 새 창에서 열립니다', more: '외 {n}개', back: '목록 닫기' },
+  en: { starting: 'Starting…', opening: 'Opening…', width: 'Width of the list', size: 'Size of the panes', left: 'Split to the left', right: 'Split to the right', top: 'Split upwards', bottom: 'Split downwards', window: 'Let go to open it in a window of its own', windows: 'Let go to open them in a window of their own', there: 'Let go to open it in the window there, or in a new one', more: 'and {n} more', back: 'Close the list' },
+  ko: { starting: '시작하는 중…', opening: '여는 중…', width: '목록의 너비', size: '칸의 크기', left: '왼쪽으로 나누기', right: '오른쪽으로 나누기', top: '위로 나누기', bottom: '아래로 나누기', window: '놓으면 새 창에서 열립니다', windows: '놓으면 모두 새 창에서 열립니다', there: '놓으면 그 자리의 창이나 새 창에서 열립니다', more: '외 {n}개', back: '목록 닫기' },
 })
 
 const area = useTemplateRef('area')
@@ -190,7 +190,7 @@ onUnmounted(() => removeEventListener('blur', useFrame))
       <b v-if="aim?.side">{{ t(aim.side) }}</b>
     </div>
     <div v-if="drop" class="drop" :style="{ left: `${drop.x}px`, top: `${drop.y}px` }" aria-hidden="true"><b v-if="drag.count > 1" class="numbers">{{ drag.count }}</b></div>
-    <p v-if="drag.out" :class="left ? 'unseen' : 'outside'" role="status">{{ t(drag.count > 1 ? 'windows' : 'window') }}</p>
+    <p v-if="drag.out && !drag.over" :class="left ? 'unseen' : 'outside'" role="status">{{ t(drag.late ? 'there' : drag.count > 1 ? 'windows' : 'window') }}</p>
   </div>
   <TabCard />
   <textarea :id="HOLDER" class="unseen" tabindex="-1" :aria-label="t('opening')" />
