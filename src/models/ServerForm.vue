@@ -1,6 +1,6 @@
 <script setup>
 // Changes a saved server. Everything that is left empty is decided by the app or the server. Emits `close`.
-import { computed, onMounted, onUnmounted, reactive, ref, useTemplateRef } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, useTemplateRef, watch } from 'vue'
 import { unsavedWhile } from '../layout/unsaved.js'
 import { attempt, state } from '../store.js'
 import Banner from '../ui/Banner.vue'
@@ -9,11 +9,12 @@ import Check from '../ui/Check.vue'
 import Field from '../ui/Field.vue'
 import { language, words } from '../words.js'
 import { place, repair } from './address.js'
-import { lookAt, SAVED, saveServers, seek, seen, sorted, trouble } from './check.js'
+import AtOnceField from './AtOnceField.vue'
+import { lookAt, SAVED, saveServers, seek, seen, sorted, toAtOnce, trouble } from './check.js'
 import { ChevronRight } from '../ui/icons.js'
 import Select from '../ui/Select.vue'
 import Findings from './Findings.vue'
-import { readExtra, startsAt, usedWindow, windowFits } from './values.js'
+import { atOnceFits, readExtra, startsAt, usedWindow, windowFits } from './values.js'
 import WindowField from './WindowField.vue'
 
 const props = defineProps({ server: { type: Object, required: true } })
@@ -35,10 +36,6 @@ const t = words({
     model: 'Model',
     model_empty: 'Choose a model.',
     model_gone: 'This server does not have {model}. Choose another one.',
-    at_once: 'Requests at the same time',
-    at_once_hint: 'With more than 1, several chats work at the same time, but each one gets slower.',
-    at_once_most: 'The server can take {found}. With more than 1, several chats work at the same time, but each one gets slower.',
-    at_once_bad: 'A whole number from 1 to 64.',
     special: 'For special cases',
     compact: 'Size at which chats are shortened, in tokens',
     compact_hint: 'From about {clears} tokens on, older results are left out, and from about {sums} on, older messages are summarised. Empty: only when the context is nearly full. With a smaller number that happens more often, and each time the model has to read a part of the chat again.',
@@ -76,10 +73,6 @@ const t = words({
     model: '모델',
     model_empty: '모델을 고르세요.',
     model_gone: '이 서버에는 {model} 모델이 없습니다. 다른 모델을 고르세요.',
-    at_once: '동시에 보내는 요청',
-    at_once_hint: '2 이상이면 여러 채팅이 함께 일하지만 하나하나는 느려집니다.',
-    at_once_most: '서버는 {found}개까지 받습니다. 2 이상이면 여러 채팅이 함께 일하지만 하나하나는 느려집니다.',
-    at_once_bad: '1부터 64까지의 정수를 넣으세요.',
     special: '특별한 경우에만',
     compact: '채팅을 줄이는 기준 크기(토큰)',
     compact_hint: '약 {clears}토큰부터 오래된 결과를 덜어 내고, 약 {sums}토큰부터 앞 대화를 요약합니다. 비워 두면 컨텍스트가 거의 찼을 때만 줄입니다. 작게 하면 더 자주 줄이고, 줄일 때마다 모델이 채팅의 일부를 다시 읽습니다.',
@@ -120,7 +113,16 @@ const before = JSON.stringify(draft)
 unsavedWhile(() => JSON.stringify(draft) !== before)
 const special = server.compact !== undefined || server.temperature !== undefined || server.send_thinking || Boolean(server.extra)
 const first = useTemplateRef('first')
-onMounted(() => first.value.focus())
+const atOnce = useTemplateRef('atOnce')
+function goToAtOnce() {
+  if (toAtOnce.value !== server.address) return false
+  toAtOnce.value = ''
+  atOnce.value.focus()
+  return true
+}
+onMounted(() => goToAtOnce() || first.value.focus())
+// Its tab may only now come to the front.
+watch(toAtOnce, goToAtOnce, { flush: 'post' })
 
 /** What a new address answered: { address, report, problem }. */
 const other = ref(null)
@@ -136,13 +138,12 @@ const models = computed(() => (report.value && !trouble(report.value) ? sorted(r
 const saved = computed(() => server.key && !moved.value)
 const extra = computed(() => readExtra(draft.extra))
 
-const whole = (value, least, most = Infinity) => value === '' || (Number.isInteger(value) && value >= least && value <= most)
 const errors = computed(() => ({
   address: !addresses.value.length ? t('address_bad') : twice.value ? t('address_twice') : '',
   model: !draft.model.trim() ? tried.value && t('model_empty') : models.value.length && !models.value.includes(draft.model) ? t('model_gone', { model: draft.model }) : '',
   window: !windowFits(draft.window),
   compact: windowFits(draft.compact) ? '' : t('compact_bad'),
-  at_once: whole(draft.at_once, 1, 64) ? '' : t('at_once_bad'),
+  at_once: !atOnceFits(draft.at_once),
   temperature: draft.temperature === '' || (draft.temperature >= 0 && draft.temperature <= 2) ? '' : t('temperature_bad'),
   extra: extra.value.error ? t(`extra_${extra.value.error}`, extra.value) : '',
 }))
@@ -221,9 +222,7 @@ async function submit() {
     </Field>
     <div class="pair">
       <WindowField v-model="draft.window" :found="report?.window" :kind="report?.kind" />
-      <Field v-slot="{ id, invalid, described }" :label="t('at_once')" :hint="t(report?.at_once ? 'at_once_most' : 'at_once_hint', { found: report?.at_once })" :error="errors.at_once">
-        <input :id="id" v-model.number="draft.at_once" class="input numbers" type="number" min="1" max="64" placeholder="1" :aria-invalid="invalid" :aria-describedby="described" />
-      </Field>
+      <AtOnceField ref="atOnce" v-model="draft.at_once" :found="report?.at_once" />
     </div>
     <Field v-slot="{ id, invalid, described }" :label="t('address')" :hint="moved ? t('address_moved') : ''" :error="errors.address">
       <input :id="id" v-model="draft.address" class="input" spellcheck="false" autocapitalize="off" autocomplete="off" :aria-invalid="invalid" :aria-describedby="described" @input="changePlace" />

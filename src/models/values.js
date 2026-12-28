@@ -16,6 +16,9 @@ export function startsAt(window, compact) {
 /** The engine takes no smaller window, see Limits in context.rs, and no model has a larger one. Empty: the server decides. */
 export const windowFits = (typed) => typed === '' || (Number.isInteger(typed) && typed >= 4096 && typed <= 1e7)
 
+/** How many requests a server gets at the same time. Empty: one. */
+export const atOnceFits = (typed) => typed === '' || (Number.isInteger(typed) && typed >= 1 && typed <= 64)
+
 /** context.rs: a rough number of tokens. */
 export function tokens(text) {
   const letters = [...text]

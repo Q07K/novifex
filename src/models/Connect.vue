@@ -1,7 +1,7 @@
 <script>
 import { reactive } from 'vue'
 
-const EMPTY = { found: null, choice: 'other', address: '', key: '', models: [], model: '', window: '', silent: false, kind: '', trouble: null, wantsKey: false, looking: 0, first: true, checking: false }
+const EMPTY = { found: null, choice: 'other', address: '', key: '', models: [], model: '', window: '', at_once: '', silent: false, kind: '', trouble: null, wantsKey: false, looking: 0, first: true, checking: false }
 // Outlives the component, so that a look at another tab does not lose what was typed.
 const draft = reactive({ ...EMPTY })
 let looks = 0
@@ -20,13 +20,14 @@ import Check from '../ui/Check.vue'
 import Field from '../ui/Field.vue'
 import { language, words } from '../words.js'
 import { place, repair, short } from './address.js'
+import AtOnceField from './AtOnceField.vue'
 import { checks, look, lookAt, putFirst, remember, SAVED, saveServers, savedServer, seek, sorted, startCheck, stopCheck, trouble } from './check.js'
 import Select from '../ui/Select.vue'
 import CheckView from './CheckView.vue'
 import Findings from './Findings.vue'
 import { failedOf, say, worst } from './findings.js'
 import Starting from './Starting.vue'
-import { windowFits } from './values.js'
+import { atOnceFits, windowFits } from './values.js'
 import WindowField from './WindowField.vue'
 
 const emit = defineEmits(['done'])
@@ -142,6 +143,7 @@ function offer(models) {
   draft.models = sorted(models)
   const saved = savedServer(draft.address)
   draft.window = saved?.window ?? ''
+  draft.at_once = saved?.at_once ?? ''
   draft.model = models.includes(saved?.model) ? saved.model : draft.models[0]
 }
 
@@ -204,14 +206,14 @@ function submit() {
 }
 
 async function use() {
-  if (!windowFits(draft.window)) return
+  if (!windowFits(draft.window) || !atOnceFits(draft.at_once)) return
   const { address, model, first } = draft
   const own = check.value?.model === model && !check.value.stopped ? check.value : undefined
   const saved = await attempt(async () => {
     await saveServers((values) => {
       const place = values.servers.findIndex((server) => server.address === address)
       const failed = failedOf(check.value, model, values.servers[place]?.failed)
-      const server = { ...values.servers[place], address, model, failed, ...(draft.key && { key: draft.key }), window: draft.window || undefined }
+      const server = { ...values.servers[place], address, model, failed, ...(draft.key && { key: draft.key }), window: draft.window || undefined, at_once: draft.at_once || undefined }
       if (first || !values.servers.length) putFirst(values, server)
       else values.servers.splice(place < 0 ? values.servers.length : place, 1, server)
     })
@@ -243,6 +245,7 @@ onUnmounted(() => window.removeEventListener('focus', comeBack))
     </header>
     <CheckView :check="check" />
     <WindowField v-if="asksWindow && !check.running" v-model="draft.window" :kind="check.report?.kind" />
+    <AtOnceField v-if="check.report?.at_once > 1 && !check.running" v-model="draft.at_once" :found="check.report.at_once" />
     <Check v-if="others && !check.running" v-model="draft.first">{{ t('first') }}</Check>
     <div v-if="check.running" class="actions">
       <Button @click="use">{{ t('skip') }}</Button>

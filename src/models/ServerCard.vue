@@ -1,7 +1,7 @@
 <script setup>
 // One saved server: what it has, what the app uses of it, and what can be done with it.
 import { ArrowUp, Ellipsis, LoaderCircle, OctagonX, Pencil, RotateCw, Trash2, TriangleAlert } from '../ui/icons.js'
-import { computed, nextTick, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { labelsOf } from '../projects/labels.js'
 import { projectAt } from '../projects/projects.js'
 import { attempt, state } from '../store.js'
@@ -12,7 +12,7 @@ import Dialog from '../ui/Dialog.vue'
 import Menu from '../ui/Menu.vue'
 import { language, words } from '../words.js'
 import { isOutside, short } from './address.js'
-import { checks, putFirst, saveServers, seen, startCheck, stopCheck, trouble } from './check.js'
+import { checks, putFirst, saveServers, seen, startCheck, stopCheck, toAtOnce, trouble } from './check.js'
 import CheckView from './CheckView.vue'
 import Findings from './Findings.vue'
 import ServerForm from './ServerForm.vue'
@@ -104,6 +104,7 @@ const t = words({
   },
 })
 const editing = ref(false)
+watch(toAtOnce, (address) => address === props.server.address && (editing.value = true), { immediate: true })
 const removing = ref(false)
 const editButton = useTemplateRef('editButton')
 const check = computed(() => checks[props.server.address])
