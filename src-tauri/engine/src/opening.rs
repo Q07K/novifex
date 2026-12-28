@@ -11,9 +11,13 @@ use novifex_rules::record::{Line, Tool};
 const PROJECT_RULES: usize = 8000;
 const CUT: &str = "[AGENTS.md goes on. Of its ";
 
+/// The message comes first and the work second. It once began with "Do the whole task", and models answered a greeting in
+/// an empty folder with a page that nobody wanted, because there had to be a task to finish.
+/// Later they still took an empty folder, or its name, for a wish.
 const HOW: &str = "\
 How to work:
-- Do the whole task. Go on until every part is finished, and do not stop to ask whether to continue.
+- The user's message decides what there is to do. Do all that it asks for, and nothing that it does not ask for. When it asks for no work, answer in words, without tools, and leave the folder as it is. An empty folder or the name of a folder is not a request.
+- Once you work on something, go on until every part of it is finished, and do not stop to ask whether to continue.
 - If the task has more than three parts, put all of them on your list with todo first, and mark them done as you go.
 - Read a file before you change it. Keep to the style that is there.
 - Space is limited: results of older tool calls are removed as the conversation grows. Write what you find out into files \
@@ -22,7 +26,7 @@ as you go, instead of collecting it in your head. Do not read again what you sti
 - The user sees pictures right in your answer. If you made one, also an SVG, show it there: ![name](path in the folder).
 - After a change, check it: run the tests or look at the result.
 - If a tool fails, read the message and try another way. Never repeat the same call.
-- When everything is finished, say in a few lines what you did and what is left. Use the user's language.";
+- At the end, answer in a few lines. After work, say what you did and what is left. Use the user's language.";
 
 /// For chats with the tools of the canvas. Without it, models write a design as code, or take the file apart. Most chats
 /// have these tools and never draw, so how to draw comes with the first look at the canvas, see `tools/canvas.rs`.
