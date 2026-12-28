@@ -10,8 +10,13 @@ const CLEAR_AT: f64 = 0.75;
 const CLEAR_GAIN: f64 = 0.25;
 /// Past this share, the older part is replaced by notes.
 const SUM_AT: f64 = 0.88;
-/// The newest part of the chat that is never cleared or summed up.
+/// The newest part of the chat that is never cleared or summed up: this share…
 const KEEP: f64 = 0.25;
+/// …but no more than this many tokens, because the server reads them again whenever something before them goes.
+const KEEP_MOST: f64 = 24_000.0;
+/// Old results go only if no more tokens than this are left then, about a minute of reading for a local model. Otherwise
+/// the chat waits for notes, which leave less: the server would read a lot now, and again when the notes come.
+const LEFT_MOST: f64 = 64_000.0;
 /// One reply may bring in results of this share at most.
 const READ_AT_ONCE: f64 = 0.35;
 /// Tokens in one reply, thinking included.
@@ -92,8 +97,8 @@ pub(crate) const GO_ON: &str = "[The work was interrupted here. Go on with it.]"
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
     pub window: u32,
-    /// Room is made as if the window were this large. A local model needs minutes to read a very long chat again, so this
-    /// can be less than the window. Then the chat may still outgrow it when nothing can be left out.
+    /// Room is made as if the window were this large. It is the window, unless the person wants shorter chats. Then the
+    /// chat may still outgrow it when nothing can be left out.
     pub compact: u32,
     /// Kept free for the reply.
     pub reserve: u32,
@@ -121,6 +126,10 @@ impl Limits {
 
     fn share(&self, part: f64) -> f64 {
         f64::from(self.usable()) * part
+    }
+
+    fn kept(&self) -> f64 {
+        self.share(KEEP).min(KEEP_MOST)
     }
 
     /// From this many tokens on, older results are removed.
@@ -519,7 +528,7 @@ fn clearable(chat: &Chat, limits: &Limits, too_long: bool) -> Vec<u32> {
                 && !list.contains(call)
                 && skill != Some(n)
                 && weigh(text) > 100;
-            if useful && seen && (too_long || newer > limits.share(KEEP)) {
+            if useful && seen && (too_long || newer > limits.kept()) {
                 gain += weight;
                 found.push(*call);
             }
@@ -535,7 +544,9 @@ fn clearable(chat: &Chat, limits: &Limits, too_long: bool) -> Vec<u32> {
         newer += weight;
     }
     found.reverse();
-    if gain >= limits.share(CLEAR_GAIN) || (too_long && gain > 0.0) {
+    let left = f64::from(size(chat, &request(chat))) - gain;
+    let far = gain >= limits.share(CLEAR_GAIN) && left <= LEFT_MOST;
+    if far || (too_long && gain > 0.0) {
         found
     } else {
         Vec::new()
@@ -544,7 +555,7 @@ fn clearable(chat: &Chat, limits: &Limits, too_long: bool) -> Vec<u32> {
 
 /// Where the notes may end: the newest part stays, and a call is never parted from its answer.
 fn foldable(chat: &Chat, limits: &Limits) -> Option<usize> {
-    fold_to(chat, limits.share(KEEP)).or_else(|| fold_to(chat, 0.0))
+    fold_to(chat, limits.kept()).or_else(|| fold_to(chat, 0.0))
 }
 
 /// The tokens that new notes up to there would replace. Older notes only make way for newer ones.
@@ -1316,6 +1327,48 @@ mod tests {
         let (most, _, noted) = works(&mut chat(), &limits, 200, true);
         assert!(most < 131_072 && noted > 2, "{most} {noted}");
         assert!(noted < 200 / 6, "{noted}");
+    }
+
+    /// Whatever goes changes what the server has read, so all after it is read again.
+    #[test]
+    fn little_is_read_again_after_room_was_made_and_only_once() {
+        for compact in [131_072, 1 << 20] {
+            let limits = Limits::within(1 << 20, compact);
+            for (words, result) in [(20, 24_000), (5000, 16_000), (24_000, 20)] {
+                let (mut c, mut last, mut rooms) = (chat(), None, 0);
+                let mut steps = 0;
+                while rooms < 2 {
+                    let line = match next(&c, &limits, false) {
+                        Next::Ask { request, .. } => {
+                            if last == Some(steps) {
+                                let size = size(&c, &request);
+                                assert!(
+                                    size < 72_000,
+                                    "{compact} {words}: {size} after room {rooms}"
+                                );
+                            }
+                            steps += 1;
+                            let ids = reply(&mut c, &"word ".repeat(words), &[("read", "{}")]);
+                            answer(&mut c, ids[0], &"word ".repeat(result));
+                            continue;
+                        }
+                        Next::Clear(calls) => Line::Cleared { calls },
+                        Next::Sum { upto, .. } => Line::Summed {
+                            upto,
+                            text: summary(&c, upto, "all fine", &limits),
+                        },
+                        other => panic!("{other:?}"),
+                    };
+                    assert!(
+                        last.is_none_or(|n| steps > n + 1),
+                        "{compact} {words}: again at {steps}"
+                    );
+                    c.push(line).unwrap();
+                    last = Some(steps);
+                    rooms += 1;
+                }
+            }
+        }
     }
 
     #[test]

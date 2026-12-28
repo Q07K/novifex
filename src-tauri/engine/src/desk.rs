@@ -855,7 +855,6 @@ impl Inner {
         stop: &Stop,
     ) -> Result<(), String> {
         room.begin(stop.clone())?;
-        self.titles.step_back();
         // Whatever happens, the chat must not stay at work.
         let added = caught(|| {
             let chat = room.chat();
@@ -872,6 +871,7 @@ impl Inner {
 
     /// Works on a chat that was begun until it ends.
     fn work(self: &Arc<Self>, room: &Arc<Room>, stop: Stop) -> End {
+        self.titles.make_way(&stop);
         let end = caught(|| self.prepare_and_drive(room, stop)).unwrap_or_else(|why| {
             let reason = why.clone();
             // The person reads it in the chat or, if it cannot be written there, next to it.

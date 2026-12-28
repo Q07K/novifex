@@ -14,9 +14,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-/// A local model that has forgotten the chat reads this much again in about three minutes, and a million in half an hour.
-pub const COMPACT: u32 = 131_072;
-
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ServerSettings {
     pub address: String,
@@ -516,7 +513,7 @@ impl ServerSettings {
     }
 
     pub fn limits(&self, window: u32) -> Limits {
-        Limits::within(window, self.compact.unwrap_or(COMPACT))
+        Limits::within(window, self.compact.unwrap_or(window))
     }
 }
 
@@ -812,7 +809,7 @@ mod tests {
         assert_eq!(set(None).window(Some(1 << 20)), 1 << 20);
         assert_eq!(set(None).window(None), 8192);
 
-        // Room is made earlier than the window needs it, unless the person wants it later.
+        // Room is made when the window is nearly full, unless the person wants it earlier.
         let starts = |compact, window| {
             let settings = ServerSettings {
                 compact,
@@ -823,8 +820,9 @@ mod tests {
         };
         assert_eq!(starts(None, 32_768), (32_768, 18_576, 21_795));
         assert_eq!(starts(None, 131_072), (131_072, 92_304, 108_303));
-        assert_eq!(starts(None, 200_000), (200_000, 92_304, 108_303));
-        assert_eq!(starts(None, 1 << 20), (1 << 20, 92_304, 108_303));
+        assert_eq!(starts(None, 1 << 20), (1 << 20, 780_432, 915_706));
+        let less = Some(131_072);
+        assert_eq!(starts(less, 1 << 20), (1 << 20, 92_304, 108_303));
         let more = Some(400_000);
         assert_eq!(starts(more, 200_000), (200_000, 144_000, 168_960));
         assert_eq!(starts(more, 1 << 20), (1 << 20, 294_000, 344_960));

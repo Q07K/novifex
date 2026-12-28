@@ -93,7 +93,7 @@ on('chat.removed', ({ chat }) => {
   before.delete(chat)
 })
 
-/** Nobody else may write the title. On the start page it is exactly "Novifex": that tells the smoke test that the page loaded. */
+/** Nobody else may write the title. The smoke test waits for "New chat - Novifex", because then the app in the page runs. */
 watchEffect(() => {
   const count = [...new Set([...waiting.value.map(({ id }) => id), ...away])].filter(ours).length
   const at = tabOf(layout.active)?.at

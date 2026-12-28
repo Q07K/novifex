@@ -86,7 +86,8 @@ test('a check marks only the model it was for', () => {
 // The same numbers are in settings.rs.
 test('chats are shortened from the size that the engine takes', () => {
   assert.deepEqual(startsAt(32768), { clears: 18576, sums: 21795 })
-  assert.deepEqual(startsAt(1048576, ''), { clears: 92304, sums: 108303 })
+  assert.deepEqual(startsAt(1048576, ''), { clears: 780432, sums: 915706 })
+  assert.deepEqual(startsAt(1048576, 131072), { clears: 92304, sums: 108303 })
   assert.deepEqual(startsAt(200000, 400000), { clears: 144000, sums: 168960 })
   assert.deepEqual(startsAt(1048576, 400000), { clears: 294000, sums: 344960 })
 })

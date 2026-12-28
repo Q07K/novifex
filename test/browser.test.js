@@ -199,7 +199,10 @@ function withButton(shown) {
   return { seen, drive: driver(send, () => ({ loading: false, next: '', shown }), undefined, pointer) }
 }
 
-test('the pointer of the model glides to a control before it presses, and the page hears only of the end', async () => {
+test('the pointer of the model glides to a control before it presses, and the page hears only of the end', async ({ mock }) => {
+  // It looks at the clock twice for each step. On a busy computer the real one leaves time for only a few.
+  let clock = 0
+  mock.method(performance, 'now', () => (clock += 8))
   const { seen, drive } = withButton(true)
   await drive.look()
   await drive.act({ action: 'click', number: 4, text: '' })

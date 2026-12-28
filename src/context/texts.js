@@ -53,7 +53,7 @@ export const t = words({
     tidiedNone: 'Nothing so far. No results were left out and no messages were summarised.',
     room: 'When room is made',
     roomAbout: 'From {clears}% on, results of older tool calls are left out if that frees enough. From {sums}% on, older messages are summarised. Your first message always stays word for word.',
-    roomEarly: 'That is long before the context is full, because the model needs long to read a very long chat again. You can change it in the settings of the server.',
+    roomEarly: 'That is long before the context is full, because the settings of the server say so. Each time, the model has to read a part of the chat again.',
   },
   ko: {
     title: '컨텍스트',
@@ -104,7 +104,7 @@ export const t = words({
     tidiedNone: '아직 없습니다. 덜어 낸 결과도, 요약한 메시지도 없습니다.',
     room: '자리를 만드는 때',
     roomAbout: '{clears}%쯤 차면 오래된 도구 결과를 덜어 냅니다. 자리가 충분히 생길 때만 합니다. {sums}%쯤 차면 앞 대화를 요약합니다. 첫 메시지는 한 글자도 바꾸지 않고 늘 남깁니다.',
-    roomEarly: '아주 긴 채팅은 모델이 다시 읽는 데 오래 걸려서, 컨텍스트가 차기 훨씬 전에 줄입니다. 언제부터 줄일지는 서버 설정에서 바꿀 수 있습니다.',
+    roomEarly: '서버 설정에서 정한 크기에 맞춰, 컨텍스트가 차기 훨씬 전에 줄입니다. 줄일 때마다 모델이 채팅의 일부를 다시 읽습니다.',
   },
 })
 
