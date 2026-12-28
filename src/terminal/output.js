@@ -22,8 +22,11 @@ export function linesOf(buffer, most = Infinity) {
   return lines.reverse()
 }
 
-/** What shells write before a command: "PS C:\work> ", "C:\work>", "$ ", "me@pc:~$ ", "❯ ", each perhaps after "(venv) ". */
-const PROMPT = /^(?:\([^()]+\) )?(?:PS [^>]*>+|[A-Z]:\\[^<>|"*?]*>|(?:\S+@\S+ ?\S* ?)?[$#](?= |$)|[❯➜λ](?= |$))\s*/i
+/**
+ * What shells write before a command: "PS C:\work> ", "C:\work>", "$ ", "me@pc:~$ ", "me@mac work % " of zsh,
+ * "me@pc ~/work (main)> " of fish, "❯ ", each perhaps after "(venv) ".
+ */
+const PROMPT = /^(?:\([^()]+\) )?(?:PS [^>]*>+|[A-Z]:\\[^<>|"*?]*>|(?:\S+@\S+ ?\S* ?)?[$#](?= |$)|\S+@\S+ \S+(?: \([^()]+\))?(?: %|>)(?= |$)|[❯➜λ](?= |$))\s*/i
 /**
  * Whether a shell waits for a command, by the last line of its terminal. A line with something after the prompt was not sent yet, or
  * its command has said nothing so far. `busy`: there are more programs than the shell. Some stay behind and do not matter, and what

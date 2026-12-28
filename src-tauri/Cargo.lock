@@ -1819,9 +1819,11 @@ dependencies = [
 name = "novifex-desktop"
 version = "0.0.0"
 dependencies = [
+ "gtk",
  "libc",
  "novifex-rules",
  "novifex-wire",
+ "objc2-app-kit",
  "rfd",
  "serde",
  "serde_json",

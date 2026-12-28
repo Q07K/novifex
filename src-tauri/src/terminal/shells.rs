@@ -1,7 +1,7 @@
 //! The shells of this computer, and how each one is started. A page only names one of them, and never a program.
 
 use super::Size;
-use super::pty::Pty;
+use super::pty::{Output, Pty};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
@@ -31,7 +31,7 @@ impl Shell {
     }
 
     /// See `Pty::start`.
-    pub fn start(&self, folder: &str, size: Size) -> std::io::Result<(Pty, File, File)> {
+    pub fn start(&self, folder: &str, size: Size) -> std::io::Result<(Pty, File, Output)> {
         let folder = folder.replace('/', "\\");
         Pty::start(&self.line(), &folder, &variables(), size)
     }

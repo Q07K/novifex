@@ -1,6 +1,6 @@
 // What only the desktop app can do. In an ordinary browser ("npm run dev") there are simple stand-ins.
 import { Channel, invoke } from '@tauri-apps/api/core'
-import { SHELLS } from './terminal/names.js'
+import { nameOf } from './terminal/names.js'
 
 export const inApp = '__TAURI_INTERNALS__' in window
 
@@ -132,8 +132,9 @@ export const readyPages = (ports) => (inApp ? order('browser_ready', { ports }) 
 
 // Terminals, see src-tauri/src/terminal.rs. `id` is the name that its tab gives to a terminal. It goes on while the tab
 // is hidden, moves to another window or loads again.
+const shellName = (id) => nameOf(id, navigator.userAgent.includes('Windows'))
 /** What the person can choose from, the best one first: [{id, name}]. Empty outside the app, where there are no terminals. */
-export const shells = async () => (inApp ? (await order('terminal_shells')).map((id) => ({ id, name: SHELLS[id] })) : [])
+export const shells = async () => (inApp ? (await order('terminal_shells')).map((id) => ({ id, name: shellName(id) })) : [])
 /**
  * Starts a shell in `folder`, or takes up the one with this id again and gives what it has printed since byte `from`.
  * `bytes` gets a Uint8Array, `state` gets { busy: true } or { ended: code, at }, where `at` is the number of bytes until then.
@@ -149,7 +150,7 @@ export async function openTerminal({ id, folder, shell = '', columns, rows, from
   const starts = order('terminal_open', { id, folder, shell, columns, rows, from, output, events })
   starting.set(id, starts)
   const opened = await starts.finally(() => starting.delete(id))
-  return { ...opened, name: SHELLS[opened.shell] }
+  return { ...opened, name: shellName(opened.shell) }
 }
 /** A shell takes a moment to start, and closing its tab must not come before that. The same the other way round. By id. */
 const [starting, ending] = [new Map(), new Map()]

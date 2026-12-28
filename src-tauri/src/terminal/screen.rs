@@ -1,9 +1,8 @@
 //! The way of what a shell prints to the page that shows it.
 
 use super::kept::Kept;
-use super::pty::ready;
+use super::pty::{Output, ready};
 use serde::Serialize;
-use std::fs::File;
 use std::io::Read;
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -74,7 +73,7 @@ impl State {
 }
 
 /// Reads what is there, and nothing only at the end. `last`: when it did so before.
-fn collect(output: &mut File, room: &mut [u8], last: Instant) -> usize {
+fn collect(output: &mut Output, room: &mut [u8], last: Instant) -> usize {
     let mut len = output.read(room).unwrap_or(0);
     let since = Instant::now();
     let time = if since - last < COLLECT {
@@ -100,7 +99,7 @@ impl Screen {
     }
 
     /// Reads until the end, on a thread of its own.
-    pub fn read(&self, mut output: File) {
+    pub fn read(&self, mut output: Output) {
         let mut room = vec![0; PART];
         let mut last = Instant::now();
         loop {
@@ -197,8 +196,9 @@ impl Screen {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs::File;
     use std::io::Write;
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     use std::os::fd::OwnedFd as Owned;
     #[cfg(windows)]
     use std::os::windows::io::OwnedHandle as Owned;
@@ -215,9 +215,12 @@ mod tests {
         (viewer, output, events)
     }
 
-    fn pipe() -> (File, File) {
+    fn pipe() -> (Output, File) {
         let (read, write) = std::io::pipe().unwrap();
-        (Owned::from(read).into(), Owned::from(write).into())
+        let read = File::from(Owned::from(read));
+        #[cfg(unix)]
+        let read = Output::from(read);
+        (read, Owned::from(write).into())
     }
 
     /// The number of bytes that come: at least so many, and then until nothing comes for a while.
