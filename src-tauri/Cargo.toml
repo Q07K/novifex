@@ -19,7 +19,7 @@ native-tls = "0.2"
 regex = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
-windows-sys = "0.61"
+windows-sys = "0.101"
 
 [package]
 # "novifex" is the command line program. Two programs with one name would overwrite each other.

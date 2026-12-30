@@ -1831,7 +1831,7 @@ dependencies = [
  "tauri-build",
  "webview2-com",
  "windows",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -1846,7 +1846,7 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
