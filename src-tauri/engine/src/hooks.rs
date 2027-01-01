@@ -2,6 +2,7 @@
 //! plugin made for it works here as it is.
 
 mod config;
+mod program;
 
 use std::path::{Path, PathBuf};
 
