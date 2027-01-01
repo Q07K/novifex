@@ -326,6 +326,7 @@ export const sentences = {
   'There is no list of hooks in its file for them.': '훅을 적는 파일에 훅 목록이 없습니다.',
   'It needs bash, and there is none on this computer.': '이 훅에는 bash가 필요한데 이 컴퓨터에 없습니다. Git for Windows를 설치하면 생깁니다.',
   'The hook of {plugin} for {on} failed: {why}': '{plugin} 플러그인의 {on} 훅이 실패했습니다: {why!}',
+  '{said} (exit code {code})': '{said}(종료 코드 {code})',
   'it ended with exit code {code}': '끝났을 때의 종료 코드가 {code}입니다',
   'it took longer than {} seconds': '{0}초가 넘게 걸려 끝냈습니다',
   'Only {MOST} of the {size} characters from the hook of {plugin} for {on} go to the model.': '{plugin} 플러그인의 {on} 훅이 {size}자를 남겼습니다. 모델에게는 {MOST}자까지만 보냅니다.',

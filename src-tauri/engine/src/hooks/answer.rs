@@ -176,7 +176,11 @@ fn outcome(hook: &Hook, ended: Result<Ended, String>) -> Outcome {
             Some(code) => {
                 let last = ended.err.lines().rfind(|line| !line.trim().is_empty());
                 let last = last.map(|line| cut(line.trim(), 300));
-                last.unwrap_or_else(|| format!("it ended with exit code {code}"))
+                match last {
+                    // Some programs say no more than their name.
+                    Some(said) => format!("{said} (exit code {code})"),
+                    None => format!("it ended with exit code {code}"),
+                }
             }
             None if ended.late => {
                 format!("it took longer than {} seconds", hook.limit.as_secs_f64())
@@ -457,7 +461,7 @@ mod tests {
         let fails = [
             (
                 ended(1, "", "a\nlast line\n"),
-                "The hook of p for PreToolUse failed: last line",
+                "The hook of p for PreToolUse failed: last line (exit code 1)",
             ),
             (
                 ended(127, "", ""),
@@ -497,7 +501,10 @@ mod tests {
                 ..hook(on)
             };
             let got = read(&guard, ended(1, "", "broken"));
-            let why = format!("The hook of p for {} failed: broken", on.name());
+            let why = format!(
+                "The hook of p for {} failed: broken (exit code 1)",
+                on.name()
+            );
             let expected = match on {
                 On::UserPromptSubmit
                 | On::UserPromptExpansion
