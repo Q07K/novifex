@@ -58,6 +58,7 @@ pub struct Inner {
     windows: Mutex<Windows>,
     pub titles: Titles,
     pub checks: check::Running,
+    pub behind: hooks::Behind,
 }
 
 /// The version from package.json, the only place where it is written down.
@@ -110,6 +111,7 @@ impl Desk {
             windows: Mutex::default(),
             titles: Titles::default(),
             checks: check::Running::default(),
+            behind: hooks::Behind::default(),
         }))
     }
 
@@ -164,6 +166,7 @@ impl Desk {
     /// Stops everything and waits until it is written down.
     pub fn close(&self) {
         self.0.titles.turn(false);
+        self.0.behind.end_all();
         let mut start = Instant::now();
         let mut since = start;
         let mut put_back = 0;
@@ -180,7 +183,7 @@ impl Desk {
             let is_ordered = !locked(&self.0.rows).is_empty();
             let mut rooms = self.0.open();
             rooms.retain(|room| room.busy());
-            if !is_ordered && rooms.is_empty() {
+            if !is_ordered && rooms.is_empty() && self.0.behind.is_empty() {
                 return;
             }
             rooms.iter().for_each(|room| room.stop());
@@ -529,6 +532,7 @@ impl Inner {
                 let _lock = self.store.must_lock(&chat)?;
                 self.store.bin(&chat)?;
                 evaluate::forget(self, &chat);
+                self.behind.end_chat(&chat);
                 hooks::forget(&self.home, &chat);
                 self.servers.end_chat(&chat);
                 self.rooms().remove(&chat);
@@ -887,6 +891,12 @@ impl Inner {
         let (desk, room) = (Arc::clone(self), Arc::clone(room));
         std::thread::spawn(move || desk.work(&room, stop));
         Ok(())
+    }
+
+    /// Lets a chat that rests answer what a hook has said. If it cannot begin, or somebody else has just done that, the
+    /// words wait for the next request.
+    pub fn wake(self: &Arc<Self>, room: &Arc<Room>) {
+        let _ = self.go_on(room, |_| Ok(Vec::new()));
     }
 
     fn begin(

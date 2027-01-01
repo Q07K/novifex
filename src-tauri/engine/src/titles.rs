@@ -57,6 +57,11 @@ impl Titles {
         self.step_back();
     }
 
+    /// Whether somebody is there who sees what the chats do later.
+    pub fn stays_open(&self) -> bool {
+        self.on.load(Ordering::Relaxed)
+    }
+
     /// Somebody needs the model and is already at work, so nothing else begins here. What costs nothing to stop is stopped
     /// at once, the rest when it takes too long. A title is tried again later.
     pub fn make_way(&self, stop: &Stop) {

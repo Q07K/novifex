@@ -215,15 +215,15 @@ pub const KEEPS_RUNNING_OUT: &str = "The model's replies keep running into the l
 
 /// How often in a row a hook has not let the work end. Work with a tool or a message of the person starts a new count.
 pub fn stops(chat: &Chat) -> usize {
+    // Words of a hook that nobody waited for come after something else than a reply.
     let (mut count, mut within) = (0, false);
     for (_, line) in chat.live().rev() {
         match line {
             Line::Answered { .. } | Line::Said { .. } => break,
             Line::Hooked { event, .. } if event == "Stop" => {
-                count += usize::from(!within);
                 within = true;
             }
-            Line::Replied { .. } => within = false,
+            Line::Replied { .. } => count += usize::from(std::mem::take(&mut within)),
             _ => {}
         }
     }

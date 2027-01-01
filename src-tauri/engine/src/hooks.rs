@@ -13,7 +13,7 @@ pub use config::{Found, Hook, Later, On, Run, Unused, Why, read};
 
 use crate::desk::Inner;
 use crate::exec::Folder;
-use crate::room::{Begins, Room};
+use crate::room::{Begins, Post, Room};
 use crate::{extend, locked};
 pub use answer::Answer;
 use input::Who;
@@ -22,7 +22,7 @@ use novifex_rules::context::{self, Limits};
 use novifex_rules::guard;
 use novifex_rules::record::{Call, Chat, Kind, Line};
 use novifex_wire::Event;
-use program::{Around, Waited};
+use program::{Around, Running, Waited};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -34,6 +34,9 @@ const OF_MESSAGES: [On; 2] = [On::UserPromptExpansion, On::UserPromptSubmit];
 
 /// How often in a row they may keep the work from ending.
 const MOST_STOPS: usize = 8;
+
+/// How often in a row they may wake a chat without a word of the person.
+pub const MOST_WAKES: usize = 8;
 
 /// Where the hooks of a plugin keep what they want to find again.
 pub fn data(home: &Path, plugin: &str) -> PathBuf {
@@ -59,6 +62,51 @@ pub fn checked(home: &Path, mut chat: Chat) -> Chat {
         }
     }
     chat
+}
+
+/// What the model may hear of hooks that were not waited for, where nobody knows how much room it has.
+const SHORT: u32 = 2000;
+
+/// The hooks that nobody waits for, by chat. They go on when the work of the chat is over.
+#[derive(Default)]
+pub struct Behind(Mutex<Left>);
+
+#[derive(Default)]
+struct Left {
+    hooks: Vec<(String, Stop)>,
+    /// The program ends, so a new one has no time any more.
+    is_over: bool,
+}
+
+impl Behind {
+    fn add(&self, chat: &str, stop: &Stop) {
+        let mut left = locked(&self.0);
+        if left.is_over {
+            stop.press();
+        }
+        left.hooks.push((chat.into(), stop.clone()));
+    }
+
+    fn remove(&self, stop: &Stop) {
+        locked(&self.0).hooks.retain(|(_, other)| !other.is(stop));
+    }
+
+    /// The chat is gone.
+    pub fn end_chat(&self, chat: &str) {
+        let left = locked(&self.0);
+        let of_chat = left.hooks.iter().filter(|(of, _)| of == chat);
+        of_chat.for_each(|(_, stop)| stop.press());
+    }
+
+    pub fn end_all(&self) {
+        let mut left = locked(&self.0);
+        left.is_over = true;
+        left.hooks.iter().for_each(|(_, stop)| stop.press());
+    }
+
+    pub fn is_empty(&self) -> bool {
+        locked(&self.0).hooks.is_empty()
+    }
 }
 
 /// The hooks that are on while a chat works.
@@ -121,24 +169,26 @@ impl<'a> Hooks<'a> {
         limits: &Limits,
         stop: &Stop,
     ) -> Answer {
-        let mut answer = self.ask(on, what, more, call, stop);
-        answer.shorten(on, limits.usable() / 4);
+        let most = limits.usable() / 4;
+        let mut answer = self.ask(on, what, more, call, most, stop);
+        answer.shorten(on, most);
         self.tell(&answer);
         answer
     }
 
+    /// `most` is how much of a hook that is not waited for the model may hear.
     fn ask(
         &self,
         on: On,
         what: &str,
         more: Value,
         call: Option<(&str, &Value)>,
+        most: u32,
         stop: &Stop,
     ) -> Answer {
         let root = self.folder.root();
         let fits = |hook: &&Hook| {
             hook.on == on
-                && hook.later == Later::No
                 // The person may have removed the plugin in the meantime. A missing script could look like a no.
                 && hook.root.is_dir()
                 && hook.fits(what, call, root)
@@ -154,13 +204,18 @@ impl<'a> Hooks<'a> {
             shell: &self.desk.shell,
         };
         let run = |hook: &Hook| {
-            let ended = program::start(hook, &input, &around).map(|mut running| {
-                match running.wait(hook.limit, stop, false) {
-                    Waited::Ended(ended) => ended,
-                    Waited::Later => unreachable!("nobody has allowed it"),
+            let mut running = match program::start(hook, &input, &around) {
+                Ok(running) => running,
+                Err(why) => return answer::read(hook, Err(why)),
+            };
+            if hook.later == Later::No {
+                match running.wait(hook.limit, stop, true) {
+                    Waited::Ended(ended) => return answer::read(hook, Ok(ended)),
+                    Waited::Later => {}
                 }
-            });
-            answer::read(hook, ended)
+            }
+            self.leave(hook.clone(), running, most);
+            Answer::default()
         };
         let all = std::thread::scope(|threads| {
             let run = &run;
@@ -172,6 +227,52 @@ impl<'a> Hooks<'a> {
             ended.collect()
         });
         answer::together(all)
+    }
+
+    /// Goes on without waiting. What the hook says comes later, see `Room::post`.
+    fn leave(&self, hook: Hook, mut running: Running, most: u32) {
+        let (desk, room, stop) = (
+            Arc::clone(&self.desk),
+            Arc::clone(&self.room),
+            Stop::default(),
+        );
+        // The one who waits for a helper has its report by then.
+        let is_helper = self.who.agent.is_some();
+        desk.behind.add(&room.id, &stop);
+        std::thread::spawn(move || {
+            // Claude Code limits only the others.
+            let limit = match hook.later {
+                Later::Wake => hook.limit,
+                Later::Async | Later::No => Duration::MAX,
+            };
+            let ended = match running.wait(limit, &stop, false) {
+                Waited::Ended(ended) => Ok(ended),
+                Waited::Later => unreachable!("nobody has allowed it"),
+            };
+            drop(running);
+            let (mut answer, wakes) = answer::later(&hook, ended);
+            answer.shorten(hook.on, most);
+            if !stop.pressed() {
+                tell(&desk, &room, &answer);
+                let all: Vec<String> = answer.told.into_iter().map(|(_, text)| text).collect();
+                let told = (!all.is_empty()).then(|| (hook.plugin, all.join("\n\n")));
+                let line = lines(hook.on, told.into_iter().collect()).next();
+                if let Some(line) = line {
+                    let wakes = wakes && !is_helper && desk.titles.stays_open();
+                    match room.post(line, wakes) {
+                        Post::Kept => {}
+                        Post::TooOften => {
+                            let text = format!(
+                                "Hooks have woken this chat {MOST_WAKES} times in a row. It rests now until you write something."
+                            );
+                            (desk.tell)(Event::Notice { text });
+                        }
+                        Post::Wake => desk.wake(&room),
+                    }
+                }
+            }
+            desk.behind.remove(&stop);
+        });
     }
 
     pub fn called(&self, call: &Call, arguments: &Value) -> Called {
@@ -279,7 +380,7 @@ impl<'a> Hooks<'a> {
             let more = json!({
                 "error": kind, "error_details": reason, "last_assistant_message": reason
             });
-            let answer = self.ask(On::StopFailure, kind, more, None, stop);
+            let answer = self.ask(On::StopFailure, kind, more, None, SHORT, stop);
             self.tell(&answer);
         }
     }
@@ -295,7 +396,7 @@ impl<'a> Hooks<'a> {
         let (at, shell) = (self.room.times(), &self.desk.shell);
         let mut transcript = locked(&self.transcript);
         if let Err(why) = transcript.catch_up(&chat, &at, &waits, shell, self.folder) {
-            self.tell_once(&why);
+            tell_once(&self.desk, &self.room, &why);
         }
         let mut input = input::base(
             on,
@@ -313,17 +414,7 @@ impl<'a> Hooks<'a> {
     }
 
     fn tell(&self, answer: &Answer) {
-        for text in &answer.notices {
-            (self.desk.tell)(Event::Notice { text: text.clone() });
-        }
-        answer.once.iter().for_each(|text| self.tell_once(text));
-    }
-
-    /// The same words come only once in a chat. A hook that fails would fail again at every step.
-    fn tell_once(&self, text: &str) {
-        if self.room.is_news(text) {
-            (self.desk.tell)(Event::Notice { text: text.into() });
-        }
+        tell(&self.desk, &self.room, answer);
     }
 
     fn hears_messages(&self) -> bool {
@@ -429,6 +520,24 @@ impl<'a> Hooks<'a> {
             }
         }
         Ok(Checked::More)
+    }
+}
+
+/// Tells the person what is for the person.
+fn tell(desk: &Inner, room: &Room, answer: &Answer) {
+    for text in &answer.notices {
+        (desk.tell)(Event::Notice { text: text.clone() });
+    }
+    answer
+        .once
+        .iter()
+        .for_each(|text| tell_once(desk, room, text));
+}
+
+/// The same words come only once in a chat. A hook that fails would fail again at every step.
+fn tell_once(desk: &Inner, room: &Room, text: &str) {
+    if room.is_news(text) {
+        (desk.tell)(Event::Notice { text: text.into() });
     }
 }
 

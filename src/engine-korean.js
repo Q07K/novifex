@@ -335,6 +335,7 @@ export const sentences = {
   'Blocked by the hook of {plugin}: {why}': '{plugin} 플러그인의 훅이 이 메시지를 막았습니다: {why!}',
   'Ended by the hook of {plugin}: {why}': '{plugin} 플러그인의 훅이 일을 끝냈습니다: {why!}',
   'Asked for by the hook of {plugin}: {reason}': '{plugin} 플러그인의 훅이 확인을 요청했습니다: {reason!}',
+  'Hooks have woken this chat {MOST_WAKES} times in a row. It rests now until you write something.': '훅이 쉬는 채팅을 연달아 {MOST_WAKES}번 깨워서 여기서 멈췄습니다. 메시지를 보내면 이어집니다.',
   'Hooks have kept this work from ending {MOST_STOPS} times in a row. It ends now all the same.': '훅이 일을 끝내지 못하게 한 것이 연달아 {MOST_STOPS}번이라 여기서 끝냈습니다.',
   'The hooks for {} say more than there is room for. The model does not get all of it.': '{0} 훅이 남긴 글이 너무 길어서 모델에게는 일부만 보냅니다.',
   'The chat could not be written down for hooks, so they may miss something: {e}': '훅이 읽을 대화 기록을 쓰지 못했습니다. 훅이 놓치는 내용이 있을 수 있습니다: {e!}',

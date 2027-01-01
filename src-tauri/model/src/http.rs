@@ -30,6 +30,11 @@ impl Stop {
         self.own.store(true, Ordering::Relaxed);
     }
 
+    /// Whether this is the same one.
+    pub fn is(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.own, &other.own)
+    }
+
     pub fn pressed(&self) -> bool {
         self.own.load(Ordering::Relaxed) || self.whole.as_ref().is_some_and(|w| w.pressed())
     }

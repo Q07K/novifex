@@ -1,8 +1,11 @@
 //! Whole runs with real programs as hooks.
 
 use crate::desk::tests::{Try, started};
+use crate::room::Post;
 use crate::testing::{Say, Temp};
+use novifex_model::Stop;
 use novifex_rules::context::from_hook;
+use novifex_rules::record::Line;
 use novifex_wire::chat::{self, Command as C, Item, Mode as M, Start, State, What, When};
 use novifex_wire::extend::Command as X;
 use novifex_wire::{Command, Event};
@@ -54,11 +57,19 @@ fn turn(t: &Try, kind: &str, name: &str) {
 
 /// The same with hooks that are only an event, a matcher and what follows `START`.
 fn plugin(t: &Try, name: &str, hooks: &[(&str, &str, &str)]) {
+    plugin_with(t, name, hooks, &json!({}));
+}
+
+/// `more` is what the settings say about each hook besides.
+fn plugin_with(t: &Try, name: &str, hooks: &[(&str, &str, &str)], more: &Value) {
     let mut all = json!({});
     let mut files = Vec::new();
     for (n, (on, matcher, body)) in hooks.iter().enumerate() {
         let line = format!("node \"${{CLAUDE_PLUGIN_ROOT}}/{n}.mjs\"");
-        let one = json!({"matcher": matcher, "hooks": [{"type": "command", "command": line}]});
+        let mut hook = more.clone();
+        hook["type"] = "command".into();
+        hook["command"] = line.into();
+        let one = json!({"matcher": matcher, "hooks": [hook]});
         if all[on].is_null() {
             all[on] = json!([]);
         }
@@ -1118,4 +1129,259 @@ fn a_stop_by_the_person_is_no_failure() {
             .iter()
             .all(|on| *on == "UserPromptSubmit")
     );
+}
+
+/// How often the model has answered in the chat itself, and not for a title.
+fn replies(t: &Try, id: &str) -> usize {
+    record(t, id).matches("\"replied\"").count()
+}
+
+/// What an app does that stays open. Only then hooks may wake a chat.
+fn stay_open(t: &Try) {
+    t.desk.inner().titles.turn(true);
+}
+
+fn rests(t: &Try, id: &str) -> bool {
+    !t.desk.inner().room(id).unwrap().busy()
+}
+
+const WAKE: &str = "console.error('Look again.')\nprocess.exitCode = 2";
+
+#[test]
+fn does_not_wait_for_a_later_hook() {
+    // One says it in the settings and the other one in its first line.
+    for turns in [false, true] {
+        let t = Try::new(32768, vec![Say::Text("Done.")]);
+        stay_open(&t);
+        let first = "console.log(JSON.stringify({ async: true }))\n";
+        let rest_of = "await sleep(2500)\nconsole.log(JSON.stringify({ systemMessage: 'S.', hookSpecificOutput: { additionalContext: 'C.' } }))\nwriteFileSync(data + '/over', '')";
+        let body = format!("{}{rest_of}", if turns { first } else { "" });
+        let more = if turns {
+            json!({})
+        } else {
+            json!({"async": true})
+        };
+        plugin_with(&t, "p", &[("UserPromptSubmit", "", &body)], &more);
+        let since = Instant::now();
+        let id = t.start("Work.", M::Ask);
+        assert_eq!(rest(&t, &id), DONE);
+        assert!(
+            since.elapsed() < Duration::from_secs(2),
+            "{:?}",
+            since.elapsed()
+        );
+        until(|| t.home.path().join("hooks/data/p/over").exists());
+        std::thread::sleep(Duration::from_millis(600));
+        assert!(rests(&t, &id) && replies(&t, &id) == 1);
+        assert!(!record(&t, &id).contains("hooked"));
+        send(&t, &id, "And now?");
+        assert_eq!(rest(&t, &id), DONE);
+        let text = from_hook("UserPromptSubmit", "p", "S.\n\nC.");
+        let has = |request: &Value| users(request).contains(&text);
+        assert!(requests(&t).iter().any(has));
+        t.desk.close();
+    }
+}
+
+#[test]
+fn wakes_a_chat_that_rests() {
+    for (code, times) in [(2, 2), (0, 1)] {
+        let t = Try::new(32768, vec![Say::Text("Done.")]);
+        stay_open(&t);
+        let body = format!(
+            "if (!existsSync(data + '/was')) {{ writeFileSync(data + '/was', ''); await sleep(700); console.error('Look again.'); process.exitCode = {code} }}\nwriteFileSync(data + '/over', '')"
+        );
+        plugin_with(
+            &t,
+            "p",
+            &[("Stop", "", &body)],
+            &json!({"asyncRewake": true}),
+        );
+        let id = t.start("Work.", M::Ask);
+        assert_eq!(rest(&t, &id), DONE);
+        assert_eq!(replies(&t, &id), 1);
+        until(|| t.home.path().join("hooks/data/p/over").exists());
+        if code == 2 {
+            until(|| replies(&t, &id) == 2 && rests(&t, &id));
+            let text = from_hook("Stop", "p", "Look again.");
+            assert!(requests(&t).iter().any(|r| users(r).ends_with(&text)));
+        }
+        std::thread::sleep(Duration::from_millis(600));
+        assert_eq!(replies(&t, &id), times);
+        t.desk.close();
+    }
+}
+
+#[test]
+fn wakes_at_most_eight_times() {
+    // A tool in between does not start a new count.
+    let t = Try::new(
+        32768,
+        vec![Say::Text("1"), run("echo a"), Say::Text("Done.")],
+    );
+    stay_open(&t);
+    plugin_with(
+        &t,
+        "p",
+        &[("Stop", "", WAKE)],
+        &json!({"asyncRewake": true}),
+    );
+    let id = t.start("Work.", M::All);
+    let ended = |times: usize| {
+        until(|| log(&t, "p").len() == times);
+        std::thread::sleep(Duration::from_millis(800));
+        assert!(log(&t, "p").len() == times && rests(&t, &id));
+    };
+    ended(9);
+    let text =
+        "Hooks have woken this chat 8 times in a row. It rests now until you write something.";
+    let notices = || {
+        let told = t.events.try_iter().filter_map(|event| match event {
+            Event::Notice { text } => Some(text),
+            _ => None,
+        });
+        told.collect::<Vec<_>>()
+    };
+    assert_eq!(notices(), [text]);
+    send(&t, &id, "Go on.");
+    ended(18);
+    t.desk.close();
+}
+
+#[test]
+fn leaves_a_stopped_chat_alone() {
+    for fails in [false, true] {
+        let first = if fails {
+            Say::Error(400, "no")
+        } else {
+            Say::Hang
+        };
+        let t = Try::new(32768, vec![first, Say::Text("Done.")]);
+        stay_open(&t);
+        let body = format!("await sleep(1200)\n{WAKE}\nwriteFileSync(data + '/over', '')");
+        plugin_with(
+            &t,
+            "p",
+            &[("SessionStart", "", &body)],
+            &json!({"asyncRewake": true}),
+        );
+        let id = t.start("Work.", M::Ask);
+        let state = if fails {
+            State::Failed
+        } else {
+            t.until_state(&id, State::Writing);
+            t.chat(C::Stop { chat: id.clone() }).unwrap();
+            State::Stopped
+        };
+        assert_eq!(rest(&t, &id).0, state);
+        until(|| t.home.path().join("hooks/data/p/over").exists());
+        std::thread::sleep(Duration::from_millis(600));
+        assert!(rests(&t, &id) && replies(&t, &id) == 0);
+        send(&t, &id, "Go on.");
+        assert_eq!(rest(&t, &id), DONE);
+        let text = from_hook("SessionStart", "p", "Look again.");
+        assert!(requests(&t).iter().any(|r| users(r).contains(&text)));
+        t.desk.close();
+    }
+}
+
+#[test]
+fn limits_only_what_can_wake() {
+    let body = "await sleep(2500)\nwriteFileSync(data + '/over', '')";
+    let t = Try::new(32768, vec![Say::Text("Done.")]);
+    let on = [("Stop", "", body)];
+    plugin_with(
+        &t,
+        "wakes",
+        &on,
+        &json!({"asyncRewake": true, "timeout": 1}),
+    );
+    plugin_with(&t, "only", &on, &json!({"async": true, "timeout": 1}));
+    let id = t.start("Work.", M::Ask);
+    assert_eq!(rest(&t, &id), DONE);
+    until(|| t.home.path().join("hooks/data/only/over").exists());
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(!t.home.path().join("hooks/data/wakes/over").exists());
+}
+
+#[test]
+fn ends_with_its_chat() {
+    let body = "for (;;) { writeFileSync(data + '/beat', '' + Date.now()); await sleep(50) }";
+    for removes in [true, false] {
+        let t = Try::new(32768, vec![Say::Text("Done.")]);
+        plugin_with(
+            &t,
+            "p",
+            &[("SessionStart", "", body)],
+            &json!({"async": true}),
+        );
+        let id = t.start("Work.", M::Ask);
+        assert_eq!(rest(&t, &id), DONE);
+        let beat = || std::fs::read_to_string(t.home.path().join("hooks/data/p/beat")).ok();
+        until(|| beat().is_some());
+        if removes {
+            t.chat(C::Remove { chat: id }).unwrap();
+            std::thread::sleep(Duration::from_millis(300));
+        } else {
+            t.desk.close();
+        }
+        let last = beat();
+        std::thread::sleep(Duration::from_millis(400));
+        assert_eq!(beat(), last);
+    }
+}
+
+#[test]
+fn a_single_run_wakes_nobody() {
+    let t = Try::new(32768, vec![Say::Text("Done.")]);
+    plugin_with(
+        &t,
+        "p",
+        &[("Stop", "", WAKE)],
+        &json!({"asyncRewake": true}),
+    );
+    let id = t.start("Work.", M::Ask);
+    assert_eq!(rest(&t, &id), DONE);
+    std::thread::sleep(Duration::from_millis(1000));
+    assert!(rests(&t, &id) && replies(&t, &id) == 1);
+}
+
+#[test]
+fn nothing_is_lost_between_work_and_rest() {
+    let t = Try::new(32768, vec![Say::Text("Done.")]);
+    let id = t.start("Work.", M::Ask);
+    assert_eq!(rest(&t, &id), DONE);
+    let room = &t.desk.inner().room(&id).unwrap();
+    let line = || Line::Hooked {
+        event: "Stop".into(),
+        from: "p".into(),
+        text: "x".into(),
+    };
+    for n in 0..200 {
+        room.begin(Stop::default()).unwrap();
+        let (text, pictures) = ("More.".into(), Vec::new());
+        room.add(Line::Said { text, pictures }).unwrap();
+        let (mut taken, post) = std::thread::scope(|threads| {
+            // Each time a little earlier or later than the end of the work.
+            let post = threads.spawn(move || {
+                (0..n * 20).for_each(|_| std::hint::spin_loop());
+                room.post(line(), true)
+            });
+            let mut taken = 0;
+            loop {
+                taken += room.take_wakes().len();
+                if room.finish() {
+                    break;
+                }
+            }
+            (taken, post.join().unwrap())
+        });
+        assert_eq!(taken, usize::from(post == Post::Kept));
+        if post == Post::Wake {
+            room.begin(Stop::default()).unwrap();
+            taken += room.take_wakes().len();
+            assert!(room.finish());
+        }
+        assert_eq!(taken, 1);
+    }
 }

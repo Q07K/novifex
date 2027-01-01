@@ -114,6 +114,9 @@ impl Work<'_> {
             for message in room.take_now() {
                 self.say(message)?;
             }
+            for line in room.take_wakes() {
+                room.add(line)?;
+            }
             match (self.moved)() {
                 Some(Ok(to)) => (self.server, self.limits) = to,
                 Some(Err(why)) => return self.fail(why, UNKNOWN),
@@ -128,6 +131,15 @@ impl Work<'_> {
                     Checked::Nothing => {}
                     Checked::More => continue,
                     Checked::End(why) => return self.fail(why, Ending::Hook),
+                }
+            }
+            if let Next::Ask { .. } = next {
+                let mail = room.take_mail();
+                if !mail.is_empty() {
+                    for line in mail {
+                        room.add(line)?;
+                    }
+                    continue;
                 }
             }
             match next {

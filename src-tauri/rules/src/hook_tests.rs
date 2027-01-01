@@ -460,6 +460,10 @@ fn counts_how_often_the_end_was_refused() {
     reply(&mut c, "", 1);
     answer(&mut c, call);
     assert_eq!(stops(&c), 0);
+    // One that nobody waited for.
+    add(&mut c, hooked("Stop", "late"));
+    assert_eq!(stops(&c), 0);
+    reply(&mut c, "b", 0);
     add(&mut c, hooked("Stop", "no"));
     assert_eq!(stops(&c), 1);
     say(&mut c, "Enough.");
