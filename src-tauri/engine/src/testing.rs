@@ -34,6 +34,11 @@ impl Temp {
         }
     }
 
+    /// A folder that another program has made for its tests.
+    pub fn at(path: PathBuf) -> Self {
+        Self(path)
+    }
+
     pub fn path(&self) -> &Path {
         &self.0
     }

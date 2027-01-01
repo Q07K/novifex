@@ -10,12 +10,18 @@ mod windows {
         GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
     };
     use windows_sys::Win32::System::JobObjects::{
-        AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT,
+        JOB_OBJECT_LIMIT_BREAKAWAY_OK, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
         JOBOBJECT_BASIC_AND_IO_ACCOUNTING_INFORMATION, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
         JobObjectBasicAndIoAccountingInformation, JobObjectExtendedLimitInformation,
         QueryInformationJobObject, SetInformationJobObject, TerminateJobObject,
     };
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
+
+    /// No console window may pop up when the app has none.
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+    const ERROR_ACCESS_DENIED: i32 = 5;
 
     /// Windows ends every process in the job when the last handle to it closes, also after a crash.
     pub struct Job(OwnedHandle);
@@ -23,10 +29,21 @@ mod windows {
     impl Job {
         /// Starts a program in a job of its own. The job is `None` if the system does not allow one.
         pub fn start(command: &mut Command) -> std::io::Result<(Child, Option<Self>)> {
-            // No console window may pop up when the app has none.
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            command.creation_flags(CREATE_NO_WINDOW);
-            let job = Self::new();
+            Self::start_as(command, CREATE_NO_WINDOW)
+        }
+
+        /// The same outside of the job that ends with this program. What is let go afterwards outlives it.
+        pub fn start_apart(command: &mut Command) -> std::io::Result<(Child, Option<Self>)> {
+            match Self::start_as(command, CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB) {
+                // Somebody else holds us in a job that nobody may leave.
+                Err(e) if e.raw_os_error() == Some(ERROR_ACCESS_DENIED) => Self::start(command),
+                started => started,
+            }
+        }
+
+        fn start_as(command: &mut Command, flags: u32) -> std::io::Result<(Child, Option<Self>)> {
+            command.creation_flags(flags);
+            let job = Self::new(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE);
             let child = command.spawn()?;
             if let Some(job) = &job {
                 job.add(&child);
@@ -34,7 +51,7 @@ mod windows {
             Ok((child, job))
         }
 
-        fn new() -> Option<Self> {
+        fn new(limits: JOB_OBJECT_LIMIT) -> Option<Self> {
             // SAFETY: a new unnamed job with default security; the handle is checked before it is owned.
             let raw = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
             if raw.is_null() {
@@ -42,18 +59,27 @@ mod windows {
             }
             // SAFETY: `raw` was just created and nobody else owns it.
             let job = Self(unsafe { OwnedHandle::from_raw_handle(raw) });
+            job.limit(limits).then_some(job)
+        }
+
+        fn limit(&self, flags: JOB_OBJECT_LIMIT) -> bool {
             let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-            limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            limits.BasicLimitInformation.LimitFlags = flags;
             // SAFETY: the pointer and the size describe `limits`, which lives through the call.
             let ok = unsafe {
                 SetInformationJobObject(
-                    job.0.as_raw_handle(),
+                    self.0.as_raw_handle(),
                     JobObjectExtendedLimitInformation,
                     (&raw const limits).cast(),
                     size_of_val(&limits) as u32,
                 )
             };
-            (ok != 0).then_some(job)
+            ok != 0
+        }
+
+        /// What is still in it may go on by itself.
+        pub fn let_go(self) {
+            self.limit(0);
         }
 
         fn add(&self, child: &Child) -> bool {
@@ -90,7 +116,9 @@ mod windows {
 
     /// From now on everything this program starts ends with it, however it ends.
     pub fn die_with_me() {
-        if let Some(job) = Job::new()
+        // What should outlive it has to leave this job.
+        let limits = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_BREAKAWAY_OK;
+        if let Some(job) = Job::new(limits)
             && job.add_this_process()
         {
             // The handle must stay open until the very end of the program.
@@ -114,7 +142,7 @@ pub use windows::{Job, die_with_me, keep_pipes_private};
 mod linux {
     use crate::clock::new_uuid;
     use std::collections::HashSet;
-    use std::ffi::OsString;
+    use std::ffi::{OsStr, OsString};
     use std::io::{PipeReader, Read};
     use std::os::unix::ffi::OsStrExt;
     use std::os::unix::process::CommandExt;
@@ -146,7 +174,23 @@ mod linux {
         /// Starts a program in a job of its own.
         pub fn start(command: &mut Command) -> std::io::Result<(Child, Option<Self>)> {
             let mark = new_uuid();
-            command.env(MARKS, marks_and(&mark));
+            let marks = marks_and(&mark);
+            Self::start_with(command, mark, &marks)
+        }
+
+        /// The same without the marks by which it would end with this program. What is let go afterwards outlives it.
+        pub fn start_apart(command: &mut Command) -> std::io::Result<(Child, Option<Self>)> {
+            let mark = new_uuid();
+            let marks = OsString::from(&mark);
+            Self::start_with(command, mark, &marks)
+        }
+
+        fn start_with(
+            command: &mut Command,
+            mark: String,
+            marks: &OsStr,
+        ) -> std::io::Result<(Child, Option<Self>)> {
+            command.env(MARKS, marks);
             // SAFETY: `setsid` is safe between fork and exec. It takes the terminal away, where a question for a
             // password would wait for the person forever.
             unsafe {
@@ -164,6 +208,11 @@ mod linux {
         /// Linux only counts for each program by itself, and forgets the count when one ends.
         pub fn written(&self) -> Option<u64> {
             None
+        }
+
+        /// What is still in it may go on by itself.
+        pub fn let_go(self) {
+            std::mem::forget(self);
         }
 
         pub fn end(&self) {
@@ -307,6 +356,10 @@ mod other {
         pub fn start(command: &mut Command) -> std::io::Result<(Child, Option<Self>)> {
             Ok((command.spawn()?, None))
         }
+        pub fn start_apart(command: &mut Command) -> std::io::Result<(Child, Option<Self>)> {
+            Self::start(command)
+        }
+        pub fn let_go(self) {}
         pub fn written(&self) -> Option<u64> {
             None
         }
@@ -334,11 +387,20 @@ mod tests {
     use super::Job;
     use crate::exec::Shell;
     use crate::testing::Temp;
-    use std::process::{Command, Stdio};
+    use std::process::{Child, Command, Stdio};
     use std::time::{Duration, Instant};
 
     /// Starts a line in the shell and waits until each of these files gets new text all the time.
-    fn beating(temp: &Temp, line: &str, files: &[&str]) -> (std::process::Child, Option<Job>) {
+    fn beating(temp: &Temp, line: &str, files: &[&str]) -> (Child, Option<Job>) {
+        beating_by(Job::start, temp, line, files)
+    }
+
+    fn beating_by(
+        start: fn(&mut Command) -> std::io::Result<(Child, Option<Job>)>,
+        temp: &Temp,
+        line: &str,
+        files: &[&str],
+    ) -> (Child, Option<Job>) {
         let Shell::Bash(bash) = Shell::find() else {
             panic!("this needs bash");
         };
@@ -349,7 +411,7 @@ mod tests {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
-        let started = Job::start(&mut command).unwrap();
+        let started = start(&mut command).unwrap();
         let since = Instant::now();
         while !files.iter().all(|f| temp.path().join(f).exists()) {
             assert!(since.elapsed() < Duration::from_secs(20), "it began");
@@ -369,7 +431,8 @@ mod tests {
         sizes(temp, files) == before
     }
 
-    const BEAT: &str = "beat() { while true; do echo x >> $1; sleep 0.05; done; }; export -f beat;";
+    const BEAT: &str =
+        "beat() { while [ ! -e stop ]; do echo x >> $1; sleep 0.05; done; }; export -f beat;";
 
     #[test]
     fn what_a_command_leaves_behind_ends_with_it() {
@@ -410,5 +473,53 @@ mod tests {
         drop(second);
         two.wait().unwrap();
         assert!(all_ended(&temp, &["b"]));
+    }
+
+    #[test]
+    fn what_is_let_go_lives_on_and_what_is_not_ends() {
+        let temp = Temp::new();
+        let line = |file: &str| format!("{BEAT} beat {file} & sleep 0.2");
+        let (mut one, kept) = beating_by(Job::start_apart, &temp, &line("a"), &["a"]);
+        let (mut two, dropped) = beating_by(Job::start_apart, &temp, &line("b"), &["b"]);
+        (one.wait().unwrap(), two.wait().unwrap());
+        kept.unwrap().let_go();
+        drop(dropped);
+        let (a, b) = (all_ended(&temp, &["a"]), all_ended(&temp, &["b"]));
+        // The test ends what it left behind.
+        temp.write("stop", "");
+        assert!(!a && b);
+    }
+
+    /// This test starts itself again as the program that ends.
+    #[test]
+    fn what_is_let_go_outlives_the_program_that_started_it() {
+        const INSIDE: &str = "NOVIFEX_TEST_LET_GO";
+        let line = |file: &str| format!("{BEAT} beat {file} & sleep 0.2");
+        if let Some(folder) = std::env::var_os(INSIDE) {
+            super::die_with_me();
+            let temp = Temp::at(folder.into());
+            let (mut child, job) = beating_by(Job::start_apart, &temp, &line("a"), &["a"]);
+            child.wait().unwrap();
+            job.unwrap().let_go();
+            std::mem::forget(beating(&temp, &line("b"), &["b"]));
+            std::process::exit(0);
+        }
+        let temp = Temp::new();
+        let name = "exec::job::tests::what_is_let_go_outlives_the_program_that_started_it";
+        let done = Command::new(std::env::current_exe().unwrap())
+            .args([name, "--exact", "--test-threads=1"])
+            .env(INSIDE, temp.path())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        let (a, b) = (all_ended(&temp, &["a"]), all_ended(&temp, &["b"]));
+        temp.write("stop", "");
+        assert!(done.unwrap().success());
+        assert!(
+            !a,
+            "the program that was let go ended with the one that started it"
+        );
+        assert!(b, "the other one did not");
     }
 }
