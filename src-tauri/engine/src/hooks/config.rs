@@ -145,7 +145,9 @@ pub fn read(folder: &Folder, manifest: &Value, plugin: &str) -> Found {
     let mut found = Found::default();
     let mut lists = Vec::new();
     // One that leads out is there too, and reading it says so.
-    let there = folder.place(FILE).is_ok_and(|at| !at.inside || at.full.exists());
+    let there = folder
+        .place(FILE)
+        .is_ok_and(|at| !at.inside || at.full.exists());
     if there {
         lists.push(json(folder, FILE));
     }
@@ -164,7 +166,11 @@ pub fn read(folder: &Folder, manifest: &Value, plugin: &str) -> Found {
         let list = list.and_then(|list| {
             found.take_modules(&list);
             // In the manifest, the events can also stand there by themselves.
-            let events = if list["hooks"].is_null() { &list } else { &list["hooks"] };
+            let events = if list["hooks"].is_null() {
+                &list
+            } else {
+                &list["hooks"]
+            };
             let events = events.as_object().cloned();
             events.ok_or("There is no list of hooks in its file for them.".into())
         });
@@ -222,7 +228,11 @@ impl Found {
                     self.leave_out(event, &what, Why::If);
                     continue;
                 }
-                let usual = if on == On::UserPromptSubmit { 30.0 } else { 600.0 };
+                let usual = if on == On::UserPromptSubmit {
+                    30.0
+                } else {
+                    600.0
+                };
                 let limit = hook["timeout"].as_f64().filter(|t| *t > 0.0);
                 let args = hook["args"].as_array().map(|args| {
                     let args = args.iter().filter_map(Value::as_str);
@@ -375,9 +385,12 @@ fn commands(line: &str) -> Option<Vec<String>> {
     let set = Regex::new(r#"^\s*(?:[A-Za-z_]\w*=(?:'[^']*'|"[^"]*"|\S)*\s+)*"#)
         .expect("the pattern is fixed");
     let bare = |one: String| set.replace(&one, "").trim().to_string();
-    quote
-        .is_none()
-        .then(|| all.into_iter().map(bare).filter(|c| !c.is_empty()).collect())
+    quote.is_none().then(|| {
+        all.into_iter()
+            .map(bare)
+            .filter(|c| !c.is_empty())
+            .collect()
+    })
 }
 
 /// `*` stands for anything. At the end, after a blank or as `:*`, also for nothing at all.
@@ -439,15 +452,23 @@ mod tests {
 
     #[test]
     fn reads_both_places_and_the_manifest_itself() {
-        let file = |line: &str| {
-            json!({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": line}]}]}})
-        };
+        let file = |line: &str| json!({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": line}]}]}});
         let (a, b) = (file("a").to_string(), file("b").to_string());
-        let files = [("hooks/hooks.json", a.as_str()), ("more/b.json", b.as_str())];
+        let files = [
+            ("hooks/hooks.json", a.as_str()),
+            ("more/b.json", b.as_str()),
+        ];
         assert_eq!(lines(&of(&files, json!({}))), ["a"]);
-        assert_eq!(lines(&of(&files, json!({"hooks": "./more/b.json"}))), ["a", "b"]);
+        assert_eq!(
+            lines(&of(&files, json!({"hooks": "./more/b.json"}))),
+            ["a", "b"]
+        );
         let list = json!({"hooks": ["./hooks/hooks.json", "more/b.json"]});
-        assert_eq!(lines(&of(&files, list)), ["a", "b"], "the same file counts once");
+        assert_eq!(
+            lines(&of(&files, list)),
+            ["a", "b"],
+            "the same file counts once"
+        );
         assert_eq!(lines(&of(&files[1..], json!({"hooks": file("c")}))), ["c"]);
         let bare = json!({"hooks": file("d")["hooks"]});
         assert_eq!(lines(&of(&[], bare)), ["d"]);
@@ -468,8 +489,15 @@ mod tests {
             },
         });
         let found = of(&[("hooks/hooks.json", &all.to_string())], json!({}));
-        assert!(found.hooks.is_empty() && found.problem.is_none(), "{found:?}");
-        let mut why: Vec<(&str, Why)> = found.unused.iter().map(|u| (u.on.as_str(), u.why)).collect();
+        assert!(
+            found.hooks.is_empty() && found.problem.is_none(),
+            "{found:?}"
+        );
+        let mut why: Vec<(&str, Why)> = found
+            .unused
+            .iter()
+            .map(|u| (u.on.as_str(), u.why))
+            .collect();
         why.sort_by_key(|(on, why)| (*on, format!("{why:?}")));
         assert_eq!(
             why,
@@ -495,7 +523,9 @@ mod tests {
     fn knows_how_to_run_them() {
         let hook = |on: &str, more: Value| {
             let mut all = json!({"type": "command", "command": "x"});
-            all.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            all.as_object_mut()
+                .unwrap()
+                .extend(more.as_object().unwrap().clone());
             one(on, "", all).hooks.remove(0)
         };
         let limit = |on: &str, more| hook(on, more).limit.as_secs_f32();
@@ -512,11 +542,17 @@ mod tests {
         let shell = Some("powershell".to_string());
         assert_eq!(
             hook("Stop", json!({"shell": "powershell"})).run,
-            Run::Line { command: "x".into(), shell }
+            Run::Line {
+                command: "x".into(),
+                shell
+            }
         );
         assert_eq!(
             hook("Stop", json!({"args": ["a", "b c"]})).run,
-            Run::Program { command: "x".into(), args: vec!["a".into(), "b c".into()] }
+            Run::Program {
+                command: "x".into(),
+                args: vec!["a".into(), "b c".into()]
+            }
         );
     }
 
@@ -544,7 +580,11 @@ mod tests {
             ("^p:s$", "p:s", true),
             ("^p:s$", "p:st", false),
         ] {
-            let found = one("PreToolUse", matcher, json!({"type": "command", "command": "x"}));
+            let found = one(
+                "PreToolUse",
+                matcher,
+                json!({"type": "command", "command": "x"}),
+            );
             let is = found.hooks[0].fits(name, None, Path::new("/"));
             assert_eq!(is, fits, "{matcher} {name}");
         }
@@ -566,7 +606,11 @@ mod tests {
             ("Bash(git push *)", bash("git push"), true),
             ("Bash(git push:*)", bash("git push origin"), true),
             ("Bash(git push *)", bash("git pusher"), false),
-            ("Bash(git push *)", bash("cd a && X=1 Y='a b' git push origin"), true),
+            (
+                "Bash(git push *)",
+                bash("cd a && X=1 Y='a b' git push origin"),
+                true,
+            ),
             ("Bash(git push *)", bash("git pull"), false),
             ("Bash(git push *)", bash("echo 'a; git push b'"), false),
             ("Bash(git push *)", bash("echo $(x)"), true),

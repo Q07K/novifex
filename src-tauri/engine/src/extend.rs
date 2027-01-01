@@ -14,6 +14,7 @@ pub use plugin::json;
 use crate::desk::Inner;
 use crate::exec::Folder;
 use crate::guest;
+use crate::hooks::{Hook, Run, Why};
 use crate::tools::Does;
 use novifex_model::Stop;
 use novifex_rules::context::weigh;
@@ -53,8 +54,8 @@ pub fn order(desk: &Arc<Inner>, command: Command) -> Result<Answer, String> {
             state::change(home, |state| {
                 forget(state, &name);
                 let added = state::Added {
-                    on: false,
                     source: source.into(),
+                    ..Default::default()
                 };
                 state.plugins.insert(name.clone(), added);
                 Ok(())
@@ -66,6 +67,8 @@ pub fn order(desk: &Arc<Inner>, command: Command) -> Result<Answer, String> {
             end_servers(desk, &name);
             plugin::remove(home, &name)
                 .map_err(|why| format!("The plugin cannot be removed: {why}"))?;
+            // Without the plugin, nobody knows what it is. A program of it may still hold a file.
+            let _ = std::fs::remove_dir_all(crate::hooks::data(home, &name));
             state::change(home, |state| {
                 forget(state, &name);
                 Ok(())
@@ -156,6 +159,69 @@ pub fn servers(home: &Path, state: &State) -> Vec<wire::Mcp> {
         .collect()
 }
 
+/// The hooks that may run, and the plugins whose hooks wait for another yes.
+pub fn hooks(home: &Path, state: &State) -> (Vec<Hook>, Vec<String>) {
+    let (mut run, mut wait) = (Vec::new(), Vec::new());
+    for plugin in plugin::all(home) {
+        match state.plugins.get(&plugin.name).map(|a| a.hooks(&plugin)) {
+            Some(Hooks::Run) => run.extend(plugin.hooks.hooks),
+            Some(Hooks::Wait) => wait.push(plugin.name),
+            _ => {}
+        }
+    }
+    (run, wait)
+}
+
+enum Hooks {
+    Off,
+    Run,
+    Wait,
+}
+
+impl state::Added {
+    fn hooks(&self, plugin: &plugin::Plugin) -> Hooks {
+        let found = &plugin.hooks;
+        if !self.on || self.hooks_off || found.hooks.is_empty() {
+            Hooks::Off
+        } else if self.hooks_seen == found.seen() {
+            Hooks::Run
+        } else {
+            Hooks::Wait
+        }
+    }
+}
+
+fn hooks_of(plugin: &plugin::Plugin) -> Vec<wire::Hook> {
+    let hooks = plugin.hooks.hooks.iter().map(|hook| wire::Hook {
+        on: hook.on.name().into(),
+        matcher: hook.matcher.clone(),
+        command: match &hook.run {
+            Run::Line { command, .. } => command.clone(),
+            Run::Program { command, args } => format!("{command} {}", args.join(" ")),
+        },
+        wakes: hook.later == crate::hooks::Later::Wake,
+        unused: None,
+    });
+    let unused = plugin.hooks.unused.iter().map(|unused| wire::Hook {
+        on: unused.on.clone(),
+        matcher: String::new(),
+        command: unused.what.clone(),
+        wakes: false,
+        unused: Some(
+            match unused.why {
+                Why::Event => "event",
+                Why::Kind => "kind",
+                Why::Matcher => "matcher",
+                Why::If => "if",
+                Why::Modules => "modules",
+                Why::Skill => "skill",
+            }
+            .into(),
+        ),
+    });
+    hooks.chain(unused).collect()
+}
+
 /// What the person sees of a server before they allow it. A changed command has to be allowed again.
 fn seen(server: &McpServer, from: &str) -> String {
     let server = if from == "person" {
@@ -201,10 +267,15 @@ fn list(desk: &Arc<Inner>, folder: &str) -> Result<Answer, String> {
     });
     let plugins = plugin::all(home).into_iter().map(|plugin| {
         let added = state.plugins.get(&plugin.name).cloned().unwrap_or_default();
+        let hooks = hooks_of(&plugin);
+        let hooks_wait = matches!(added.hooks(&plugin), Hooks::Wait);
         wire::Plugin {
             version: plugin.version,
             about: plugin.about,
             on: added.on,
+            hooks,
+            hooks_on: added.on && !added.hooks_off,
+            hooks_wait,
             skills: plugin.skills.len() as u32,
             mcp: plugin.servers.len() as u32,
             source: added.source,
@@ -272,7 +343,14 @@ fn turn(desk: &Arc<Inner>, kind: &str, name: &str, on: bool, folder: &str) -> Re
             let plugin = plugin::all(home).into_iter().find(|p| p.name == name);
             let plugin = plugin.ok_or("There is no such plugin.")?;
             state::change(home, |state| {
-                state.plugins.entry(name.into()).or_default().on = on;
+                let added = state.plugins.entry(name.into()).or_default();
+                added.on = on;
+                added.hooks_off = false;
+                added.hooks_seen = if on {
+                    plugin.hooks.seen()
+                } else {
+                    String::new()
+                };
                 for server in &plugin.servers {
                     let choice = state.servers.entry(server.name.clone()).or_default();
                     choice.on = None;
@@ -288,6 +366,19 @@ fn turn(desk: &Arc<Inner>, kind: &str, name: &str, on: bool, folder: &str) -> Re
                 end_servers(desk, name);
             }
             Ok(())
+        }
+        "hooks" => {
+            let plugin = plugin::all(home).into_iter().find(|p| p.name == name);
+            let plugin = plugin.ok_or("There is no such plugin.")?;
+            state::change(home, |state| {
+                let added = state.plugins.get_mut(name).filter(|a| a.on);
+                let added = added.ok_or("Turn on its plugin first.")?;
+                added.hooks_off = !on;
+                if on {
+                    added.hooks_seen = plugin.hooks.seen();
+                }
+                Ok(())
+            })
         }
         "mcp" => {
             state::change(home, |state| {

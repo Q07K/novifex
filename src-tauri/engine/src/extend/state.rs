@@ -37,6 +37,12 @@ pub struct Choice {
 pub struct Added {
     pub on: bool,
     pub source: String,
+    /// The hooks that the person saw when they allowed them. Others have to be allowed again.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub hooks_seen: String,
+    /// The person wants the rest of it without its hooks.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hooks_off: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

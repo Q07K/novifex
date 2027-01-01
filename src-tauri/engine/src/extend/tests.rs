@@ -584,3 +584,92 @@ fn servers_rest_and_then_go() {
     live.end_chat("b");
     assert!(!live.is_running("x"));
 }
+
+impl Try {
+    /// Adds a plugin with one hook, which is still off.
+    fn add_hooks(&self, from: &Temp, hooks: &Value) {
+        from.write(".claude-plugin/plugin.json", r#"{"name": "p"}"#);
+        from.write("skills/a/SKILL.md", "---\ndescription: A.\n---\nDo a.");
+        from.write("hooks/hooks.json", &json!({"hooks": hooks}).to_string());
+        let path = from.path().to_string_lossy().into();
+        self.order(Command::AddPlugin { path }).unwrap();
+    }
+
+    /// How many hooks run, and whose wait for a yes.
+    fn hooks(&self) -> (usize, Vec<String>) {
+        let home = self.home.path();
+        let (run, wait) = hooks(home, &state::load(home).unwrap());
+        (run.len(), wait)
+    }
+}
+
+fn a_hook(line: &str) -> Value {
+    json!({"Stop": [{"hooks": [{"type": "command", "command": line}]}]})
+}
+
+#[test]
+fn hooks_run_only_as_they_were_allowed() {
+    let (t, from) = (Try::new(), Temp::new());
+    t.add_hooks(&from, &a_hook("one"));
+    assert_eq!(t.hooks(), (0, vec![]), "the plugin is off");
+    t.turn("plugin", "p", true).unwrap();
+    assert_eq!(t.hooks(), (1, vec![]));
+    let changed = json!({"hooks": a_hook("two")}).to_string();
+    t.home.write("plugins/p/hooks/hooks.json", &changed);
+    assert_eq!(t.hooks(), (0, vec!["p".into()]));
+    let plugin = t.list().plugins.remove(0);
+    assert!(plugin.hooks_on && plugin.hooks_wait);
+    assert_eq!(plugin.hooks[0].command, "two");
+    t.turn("hooks", "p", true).unwrap();
+    assert_eq!(t.hooks(), (1, vec![]));
+    assert!(!t.list().plugins[0].hooks_wait);
+}
+
+#[test]
+fn the_hooks_alone_can_be_off() {
+    let (t, from) = (Try::new(), Temp::new());
+    t.add_hooks(&from, &a_hook("one"));
+    let why = t.turn("hooks", "p", true).unwrap_err();
+    assert_eq!(why, "Turn on its plugin first.");
+    assert!(t.turn("hooks", "q", true).is_err());
+    t.turn("plugin", "p", true).unwrap();
+    t.turn("hooks", "p", false).unwrap();
+    assert_eq!(t.hooks(), (0, vec![]), "nobody has to be asked about them");
+    let list = t.list();
+    assert!(list.plugins[0].on && !list.plugins[0].hooks_on && list.skills[0].on);
+    // Turning on the whole plugin turns on all of it, as with its servers.
+    t.turn("plugin", "p", false).unwrap();
+    t.turn("plugin", "p", true).unwrap();
+    assert_eq!(t.hooks(), (1, vec![]));
+}
+
+#[test]
+fn a_plugin_that_was_on_before_there_were_hooks_waits() {
+    let (t, from) = (Try::new(), Temp::new());
+    t.add_hooks(&from, &a_hook("one"));
+    let old = r#"{"plugins": {"p": {"on": true, "source": "x", "of_a_later_version": 1}}}"#;
+    t.home.write("extend.json", old);
+    assert_eq!(t.hooks(), (0, vec!["p".into()]));
+    assert!(t.list().skills[0].on);
+    // One whose hooks never run here has nothing to say yes to.
+    let other = json!({"Notification": [{"hooks": [{"type": "command", "command": "x"}]}]});
+    let text = json!({"hooks": other}).to_string();
+    t.home.write("plugins/p/hooks/hooks.json", &text);
+    assert_eq!(t.hooks(), (0, vec![]));
+    let plugin = t.list().plugins.remove(0);
+    assert_eq!(plugin.hooks[0].unused.as_deref(), Some("event"));
+    assert!(!plugin.hooks_wait);
+}
+
+#[test]
+fn what_hooks_have_kept_goes_with_their_plugin() {
+    let (t, from) = (Try::new(), Temp::new());
+    t.add_hooks(&from, &a_hook("one"));
+    t.home.write("hooks/data/p/kept", "x");
+    t.home.write("hooks/data/q/kept", "x");
+    t.add_hooks(&from, &a_hook("two"));
+    assert_eq!(t.home.read("hooks/data/p/kept"), "x", "a newer version");
+    t.order(Command::RemovePlugin { name: "p".into() }).unwrap();
+    assert!(!t.home.path().join("hooks/data/p").exists());
+    assert_eq!(t.home.read("hooks/data/q/kept"), "x");
+}
