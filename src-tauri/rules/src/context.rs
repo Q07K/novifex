@@ -2,6 +2,7 @@
 
 use crate::record::{Call, Chat, Kind, Line, Nudge, Picture, Tool, Usage, Why};
 use crate::todo;
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 /// Old tool results go once the request takes this share of the usable window…
@@ -55,6 +56,9 @@ const LOOKS: usize = 2;
 /// Told only that it cannot see one, a model made up what the picture showed and said that all was done.
 pub const UNSEEN: &str = "[The user added a picture here. You cannot see it now. Do not guess what it shows: \
 if the work needs it, tell the user that you cannot see it and ask for a description.]";
+
+/// Stands for the first message if the model must not see it. A chat cannot begin with nothing.
+pub const BARRED: &str = "[A hook of the user blocked this message, so you cannot see it.]";
 
 const NOTES: &str = "[Space is running out. The older part of this conversation will be removed and replaced by the notes you write now. \
 Do not call tools. The first request stays word for word, so do not repeat it. Other long messages of the user may be cut, \
@@ -192,6 +196,53 @@ pub enum Next {
     /// The person stopped it. Goes on after `Continued` or a new message.
     Stopped,
     Failed(String),
+    /// Hooks have blocked what the model would have to answer, for this reason.
+    Barred(String),
+}
+
+/// Words of a hook as the model gets them. Without an end, they would run into what the person says next.
+pub fn from_hook(event: &str, from: &str, text: &str) -> String {
+    format!("[Hook of the plugin {from}, {event}]\n{text}\n[end of the hook]")
+}
+
+/// How often in a row a hook has not let the work end. Work with a tool or a message of the person starts a new count.
+pub fn stops(chat: &Chat) -> usize {
+    let (mut count, mut within) = (0, false);
+    for (_, line) in chat.live().rev() {
+        match line {
+            Line::Answered { .. } | Line::Said { .. } => break,
+            Line::Hooked { event, .. } if event == "Stop" => {
+                count += usize::from(!within);
+                within = true;
+            }
+            Line::Replied { .. } => within = false,
+            _ => {}
+        }
+    }
+    count
+}
+
+/// Hooks at these times only tell the model something to know.
+fn is_about_the_start(event: &str) -> bool {
+    matches!(event, "SessionStart" | "SubagentStart")
+}
+
+/// Why the model has nothing to answer, if hooks have taken all of it away since its last reply.
+fn all_barred(chat: &Chat) -> Option<String> {
+    let barred = chat.barred();
+    let mut why = None;
+    for (n, line) in chat.live().rev() {
+        match line {
+            Line::Replied { .. } => break,
+            Line::Barred { reason, .. } => why = why.or(Some(reason)),
+            _ if barred.contains(&n) => {}
+            Line::Opened { .. } | Line::Said { .. } | Line::Answered { .. } => return None,
+            Line::Nudged { why, .. } if *why != Nudge::Skill => return None,
+            Line::Hooked { event, .. } if !is_about_the_start(event) => return None,
+            _ => {}
+        }
+    }
+    why.cloned()
 }
 
 /// One step. `too_long` means the server just refused the request because of its size.
@@ -210,14 +261,31 @@ pub fn next(chat: &Chat, limits: &Limits, too_long: bool) -> Next {
     }
     match chat.last() {
         Line::Failed { reason } => Next::Failed(reason.clone()),
+        Line::Cut { .. } => stopped(chat),
+        Line::Replied { text, calls, .. } if calls.is_empty() => finish(chat, text),
+        _ => match all_barred(chat) {
+            Some(why) => Next::Barred(why),
+            None => go_on(chat, limits, too_long),
+        },
+    }
+}
+
+/// After a reply that broke off.
+fn stopped(chat: &Chat) -> Next {
+    match chat.last() {
         Line::Cut {
             why: Why::Length, ..
         } => nudge(chat, Nudge::Length, TOO_LONG.into(), 4).unwrap_or_else(|| {
             Next::Failed("The model's replies keep running into the length limit.".into())
         }),
-        Line::Cut { .. } => Next::Stopped,
-        Line::Replied { text, calls, .. } if calls.is_empty() => finish(chat, text),
-        Line::Answered { .. }
+        _ => Next::Stopped,
+    }
+}
+
+fn go_on(chat: &Chat, limits: &Limits, too_long: bool) -> Next {
+    match chat.last() {
+        Line::Hooked { event, .. } if is_about_the_start(event) => ask(chat, limits, too_long),
+        Line::Answered { .. } | Line::Hooked { .. }
             if chat.about().kind == Kind::Agent && steps(chat) >= HELPER_STEPS =>
         {
             // The second time it gets no tools any more, see `ask`.
@@ -320,15 +388,16 @@ fn finish(chat: &Chat, text: &str) -> Next {
 
 /// The newest message after the first one.
 fn last_said(chat: &Chat) -> Option<&str> {
-    chat.live().rev().find_map(|(_, line)| match line {
-        Line::Said { text, .. } => Some(text.as_str()),
+    let barred = chat.barred();
+    chat.live().rev().find_map(|(n, line)| match line {
+        Line::Said { text, .. } if !barred.contains(&n) => Some(text.as_str()),
         _ => None,
     })
 }
 
 /// What the work is about, for somebody who does not know the chat. The newest wish comes first.
 pub fn asked(chat: &Chat) -> String {
-    let first = chat.first().as_str();
+    let first = chat.opening();
     last_said(chat).map_or(first.into(), |last| {
         format!("{last}\n\n[Before that, the user had asked for this. Where they disagree, the newer one counts.]\n{first}")
     })
@@ -545,7 +614,9 @@ fn clearable(chat: &Chat, limits: &Limits, too_long: bool) -> Vec<u32> {
             }
         }
         // The older pictures before a result go with it.
-        if let Line::Said { pictures, .. } = line {
+        if let Line::Said { pictures, .. } = line
+            && !sent.barred.contains(&n)
+        {
             if older && n > sent.shown && !found.is_empty() {
                 gain += f64::from(look(pictures)) * scale;
             }
@@ -595,7 +666,10 @@ fn fold_to(chat: &Chat, keep: f64) -> Option<usize> {
     }
     let upto = upto?;
     let folded = chat.live().filter(|(n, line)| {
-        *n >= from && *n < upto && matches!(line, Line::Replied { .. } | Line::Said { .. })
+        *n >= from
+            && *n < upto
+            && matches!(line, Line::Replied { .. } | Line::Said { .. })
+            && !sent.barred.contains(n)
     });
     (folded.count() > 0).then_some(upto)
 }
@@ -636,8 +710,9 @@ pub fn summary(chat: &Chat, upto: usize, notes: &str, limits: &Limits) -> String
         room -= weigh(&short).min(room);
         short
     };
+    let barred = chat.barred();
     let mut said = chat.live().rev().filter_map(|(n, line)| match line {
-        Line::Said { text, pictures } if n < upto => {
+        Line::Said { text, pictures } if n < upto && !barred.contains(&n) => {
             let quote = text.replace('\n', "\n> ");
             let unseen = if pictures.is_empty() { "" } else { UNSEEN };
             Some(if unseen.is_empty() {
@@ -690,7 +765,7 @@ fn room_for_said(chat: &Chat, upto: usize, limits: &Limits, notes: u32) -> u32 {
     let stays = guess(&Request {
         system: system.into(),
         tools: tools.to_vec(),
-        messages: vec![Message::User(chat.first().as_str().into())],
+        messages: vec![Message::User(chat.opening().into())],
     }) + newer.map(|(n, l)| sent.weight(n, l)).sum::<u32>()
         + notes;
     let scale = scale(chat);
@@ -711,11 +786,12 @@ fn skill_in_use(chat: &Chat) -> Option<(usize, &str, &'static str)> {
                 .is_none_or(|f| f.trim().is_empty())
     };
     let asked: HashSet<u32> = calls(chat).filter(whole).map(|c| c.id).collect();
+    let barred = chat.barred();
     chat.live().rev().find_map(|(n, line)| match line {
         Line::Nudged {
             why: Nudge::Skill,
             text,
-        } => Some((
+        } if !barred.contains(&n) => Some((
             n,
             text.as_str(),
             "If you need them, ask the user to call the skill again.",
@@ -782,27 +858,39 @@ fn build(chat: &Chat, also_gone: &HashSet<u32>, unseen: usize) -> Request {
     let mut messages = Vec::new();
     // Those of the first message stay with it, unless the person took them away.
     let hidden = chat.live().any(|(_, line)| matches!(line, Line::Hidden));
-    push_said(
-        &mut messages,
-        chat.first().as_str(),
-        chat.pictures(),
-        !hidden,
-    );
+    let barred = chat.barred();
+    let pictures = if barred.contains(&1) {
+        &[]
+    } else {
+        chat.pictures()
+    };
+    push_said(&mut messages, chat.opening(), pictures, !hidden);
     let mut from = 2;
     if let Some((upto, notes)) = summed(chat) {
         push_user(&mut messages, notes);
         from = upto;
     }
     let mut open: HashSet<u32> = HashSet::new();
-    let mut held: Vec<(&str, &[Picture], bool)> = Vec::new();
+    let mut held: Vec<(Cow<str>, &[Picture], bool)> = Vec::new();
     let mut looks: Vec<Picture> = Vec::new();
-    for (n, line) in chat.live().filter(|(n, _)| *n >= from) {
+    let sent = chat
+        .live()
+        .filter(|(n, _)| *n >= from && !barred.contains(n));
+    for (n, line) in sent {
         match line {
             // A message typed while tools run belongs after their answers.
             Line::Said { text, pictures } if !open.is_empty() => {
-                held.push((text, pictures, n > shown));
+                held.push((text.into(), pictures, n > shown));
             }
-            Line::Nudged { text, .. } if !open.is_empty() => held.push((text, &[], true)),
+            Line::Nudged { text, .. } if !open.is_empty() => held.push((text.into(), &[], true)),
+            Line::Hooked { event, from, text } => {
+                let text = from_hook(event, from, text);
+                if open.is_empty() {
+                    push_user(&mut messages, &text);
+                } else {
+                    held.push((text.into(), &[], true));
+                }
+            }
             Line::Said { text, pictures } => push_said(&mut messages, text, pictures, n > shown),
             Line::Nudged { text, .. } => push_user(&mut messages, text),
             Line::Replied {
@@ -857,7 +945,7 @@ fn build(chat: &Chat, also_gone: &HashSet<u32>, unseen: usize) -> Request {
                         push_said(&mut messages, TAKEN, &std::mem::take(&mut looks), true);
                     }
                     held.drain(..).for_each(|(text, pictures, seen)| {
-                        push_said(&mut messages, text, pictures, seen);
+                        push_said(&mut messages, &text, pictures, seen);
                     });
                 }
             }
@@ -915,10 +1003,11 @@ pub(crate) fn cleared(chat: &Chat) -> HashSet<u32> {
 /// that this returns are still sent.
 pub(crate) fn shown_from(chat: &Chat) -> usize {
     let (mut from, mut newest) = (0, 1);
+    let barred = chat.barred();
     let mut results = HashMap::new();
     for (n, line) in chat.live() {
         match line {
-            Line::Said { .. } => newest = n,
+            Line::Said { .. } if !barred.contains(&n) => newest = n,
             Line::Answered { call, .. } => drop(results.insert(*call, n)),
             Line::Cleared { calls } => {
                 let last = calls.iter().filter_map(|call| results.get(call)).max();
@@ -972,6 +1061,8 @@ pub(crate) struct Sent {
     pub shown: usize,
     /// The pictures of these results are.
     pub taken: HashSet<u32>,
+    /// These lines are not, because a hook has blocked them.
+    pub barred: HashSet<usize>,
 }
 
 impl Sent {
@@ -980,12 +1071,16 @@ impl Sent {
         Self {
             shown: shown_from(chat),
             taken: taken(chat, &gone),
+            barred: chat.barred(),
             gone,
         }
     }
 
     /// Of line `n`.
     pub fn weight(&self, n: usize, line: &Line) -> u32 {
+        if self.barred.contains(&n) {
+            return 0;
+        }
         let more = match line {
             Line::Answered { call, pictures, .. } if self.taken.contains(call) => {
                 look(pictures) + weigh(TAKEN) + 4
@@ -1003,6 +1098,7 @@ fn line_weight(line: &Line, gone: &HashSet<u32>, seen: bool) -> u32 {
         Line::Said { text, .. } | Line::Nudged { text, .. } | Line::Cut { text, .. } => {
             weigh(text) + 4
         }
+        Line::Hooked { event, from, text } => weigh(&from_hook(event, from, text)) + 4,
         Line::Replied { text, calls, .. } => {
             weigh(text) + 4 + calls.iter().map(weigh_call).sum::<u32>()
         }

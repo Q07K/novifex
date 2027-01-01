@@ -28,7 +28,7 @@ pub fn apart(chat: &Chat) -> Request {
     });
     let text = format!(
         "<message>\n{}\n</message>\n<reply>\n{}\n</reply>\n\n{ASK}",
-        short(chat.first().as_str(), 2000),
+        short(chat.opening(), 2000),
         reply.unwrap_or_default()
     );
     Request {

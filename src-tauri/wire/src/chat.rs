@@ -545,6 +545,11 @@ pub enum What {
     },
     /// The model gets none of the pictures before this any more.
     Hidden,
+    /// A hook of a plugin has blocked the message in this line, so the model did not get it.
+    Barred {
+        line: usize,
+        reason: String,
+    },
     /// The rules file of the project is too long. The model got `sent` of its `all` characters.
     RulesCut {
         sent: usize,

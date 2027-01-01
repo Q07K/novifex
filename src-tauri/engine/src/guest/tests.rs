@@ -865,3 +865,49 @@ fn words_that_arrived_stay_when_the_app_dies() {
         assert!(!t.home.path().join(file("half")).exists());
     }
 }
+
+/// A hook has blocked it while our own model worked on the chat. Another program must not get it either.
+#[test]
+fn a_blocked_message_does_not_reach_another_program() {
+    use novifex_rules::record::{About, Chat, Instruction, Line, Nudge, Picture};
+    let picture = Picture {
+        name: "secret.png".into(),
+        width: 9,
+        height: 9,
+    };
+    let first = Instruction::new("swordfish").unwrap();
+    let mut chat = Chat::new(first, About::default()).with_pictures(vec![picture.clone()]);
+    let mut add = |line| {
+        chat.push(line).unwrap();
+        chat.lines().len() - 1
+    };
+    let bar = |line| Line::Barred {
+        line,
+        reason: "no".into(),
+    };
+    add(bar(1));
+    add(Line::said("Hello."));
+    add(Line::Replied {
+        text: "Hi.".into(),
+        thinking: String::new(),
+        calls: Vec::new(),
+        usage: None,
+    });
+    let secret = add(Line::Said {
+        text: "swordfish".into(),
+        pictures: vec![picture],
+    });
+    add(Line::Nudged {
+        why: Nudge::Skill,
+        text: "swordfish skill".into(),
+    });
+    add(bar(secret));
+    add(Line::said("Go on."));
+    let story = super::story(&chat);
+    assert!(!story.contains("swordfish"), "{story}");
+    assert!(
+        story.contains("User: Hello.") && story.ends_with("Go on."),
+        "{story}"
+    );
+    assert!(super::shown(&chat, true).is_empty());
+}

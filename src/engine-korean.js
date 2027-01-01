@@ -71,6 +71,7 @@ export const sentences = {
   'tool call id {id} was used before': '이미 쓴 도구 호출 번호입니다({id}번)',
   'cannot go back to line {to}': '{to}번째 줄로 돌아갈 수 없습니다',
   'cannot summarise up to line {upto}': '{upto}번째 줄까지 요약할 수 없습니다',
+  'line {line} is no message': '{line}번째 줄은 메시지가 아닙니다',
 
   // engine/src/drive.rs
   'The server keeps refusing the request as too long. Check the size of its context window.': '요청이 너무 길다며 서버가 계속 받지 않습니다. 서버의 컨텍스트 크기를 확인하세요.',

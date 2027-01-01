@@ -165,7 +165,7 @@ impl Work<'_> {
                     }
                 }
                 Next::Stopped => return Ok(End::Stopped),
-                Next::Failed(why) => return self.fail(why),
+                Next::Failed(why) | Next::Barred(why) => return self.fail(why),
             }
             if refused > REFUSALS {
                 return self.fail("The server keeps refusing the request as too long. Check the size of its context window.".into());

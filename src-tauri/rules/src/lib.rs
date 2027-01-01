@@ -16,4 +16,6 @@ pub mod todo;
 #[cfg(test)]
 mod endless_tests;
 #[cfg(test)]
+mod hook_tests;
+#[cfg(test)]
 mod memory_tests;

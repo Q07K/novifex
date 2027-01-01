@@ -2,7 +2,7 @@
 
 use crate::pictures::to_wire;
 use crate::tools::{self, Does};
-use novifex_rules::context::{Limits, own_words};
+use novifex_rules::context::{Limits, from_hook, own_words};
 use novifex_rules::policy;
 use novifex_rules::record::{self, Chat, Line, Nudge, Usage, Why};
 use novifex_rules::share::{self, Share};
@@ -28,6 +28,13 @@ pub fn item(line: usize, at: u64, what: &Line) -> Option<Item> {
             pictures: to_wire(pictures),
         },
         Line::Nudged { text, .. } => What::Reminded { text: text.clone() },
+        Line::Hooked { event, from, text } => What::Reminded {
+            text: from_hook(event, from, text),
+        },
+        Line::Barred { line, reason } => What::Barred {
+            line: *line,
+            reason: reason.clone(),
+        },
         Line::Replied {
             text,
             thinking,
@@ -89,6 +96,7 @@ pub fn item(line: usize, at: u64, what: &Line) -> Option<Item> {
         | Line::Checked { .. }
         | Line::Moved { .. }
         | Line::Rewound { .. }
+        | Line::Passed { .. }
         | Line::Started { .. } => {
             return None;
         }
@@ -473,6 +481,7 @@ fn piece(share: &Share, tokens: u32) -> (Purpose, Piece) {
         W::Call(call) => (purpose(&call.tool), call.tool.as_str(), subject(call)),
         W::Nudge(Nudge::Skill, text) => (Purpose::Skills, "skill", skill_in(text)),
         W::Nudge(why, _) => (Purpose::Reminders, nudge(why), String::new()),
+        W::Hook(_) => (Purpose::Reminders, "hook", String::new()),
         W::Unseen => (Purpose::Reminders, "unseen", String::new()),
         W::GoOn => (Purpose::Reminders, "go_on", String::new()),
         W::Summary(_) => (Purpose::Summary, "summary", String::new()),
@@ -705,6 +714,31 @@ mod tests {
         let head = crate::opening::head(&folder, &Shell::PowerShell, tools, notes, &limits);
         chat.push(head).unwrap();
         (temp, chat)
+    }
+
+    #[test]
+    fn shows_what_hooks_have_left() {
+        let show = |line| item(5, 0, &line).map(|item| item.what);
+        let hooked = Line::Hooked {
+            event: "Stop".into(),
+            from: "p".into(),
+            text: "Not yet.".into(),
+        };
+        let text = "[Hook of the plugin p, Stop]\nNot yet.\n[end of the hook]".into();
+        assert_eq!(show(hooked.clone()), Some(What::Reminded { text }));
+        let (line, reason) = (1, "no".to_string());
+        let barred = What::Barred {
+            line,
+            reason: reason.clone(),
+        };
+        assert_eq!(show(Line::Barred { line, reason }), Some(barred));
+        assert_eq!(show(Line::Passed { line }), None);
+
+        let (_temp, mut chat) = opened("");
+        chat.push(hooked).unwrap();
+        let context = context(&chat);
+        let hooks = &part(&context, Purpose::Reminders).items[0];
+        assert_eq!(hooks.name, "hook");
     }
 
     fn replied(chat: &mut Chat, text: &str, calls: &[(&str, &str)], usage: Option<Usage>) {

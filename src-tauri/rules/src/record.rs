@@ -316,6 +316,21 @@ pub enum Line {
         command: String,
         ok: bool,
     },
+    /// What a hook said to the model: the time it ran at, and the plugin it is from.
+    Hooked {
+        event: String,
+        from: String,
+        text: String,
+    },
+    /// The hooks let the message in this line through.
+    Passed {
+        line: usize,
+    },
+    /// A hook blocked the message in this line. The model never gets to see it.
+    Barred {
+        line: usize,
+        reason: String,
+    },
 }
 
 impl Line {
@@ -341,6 +356,8 @@ impl Line {
                 | Self::Hidden
                 | Self::Spent { .. }
                 | Self::Checked { .. }
+                | Self::Passed { .. }
+                | Self::Barred { .. }
         )
     }
 }
@@ -358,6 +375,7 @@ pub enum Refused {
     ReusedId(u32),
     BadRewind(usize),
     BadSummary(usize),
+    NoMessage(usize),
 }
 
 impl std::fmt::Display for Refused {
@@ -375,6 +393,7 @@ impl std::fmt::Display for Refused {
             Self::ReusedId(id) => write!(f, "tool call id {id} was used before"),
             Self::BadRewind(to) => write!(f, "cannot go back to line {to}"),
             Self::BadSummary(upto) => write!(f, "cannot summarise up to line {upto}"),
+            Self::NoMessage(line) => write!(f, "line {line} is no message"),
         }
     }
 }
@@ -489,6 +508,14 @@ impl Chat {
             Line::Summed { upto, .. } if *upto < 2 || *upto > self.lines.len() => {
                 Err(Refused::BadSummary(*upto))
             }
+            Line::Passed { line } | Line::Barred { line, .. }
+                if !matches!(
+                    self.lines.get(*line),
+                    Some(Line::Opened { .. } | Line::Said { .. })
+                ) =>
+            {
+                Err(Refused::NoMessage(*line))
+            }
             _ => Ok(()),
         }
     }
@@ -517,7 +544,7 @@ impl Chat {
             return Err(Refused::BadRewind(to));
         }
         let mut copy = Self::new(self.first.clone(), about).with_pictures(self.pictures().to_vec());
-        // Line numbers change, and notes point at a line.
+        // Line numbers change, and some lines point at another one.
         let mut from = vec![0, 1];
         for n in self.live_after(to).into_iter().filter(|n| *n > 1) {
             let mut line = self.lines[n].clone();
@@ -531,6 +558,12 @@ impl Chat {
                 | Line::Session { .. } => continue,
                 Line::Summed { upto, .. } => {
                     *upto = from.iter().position(|n| n == upto).unwrap_or(from.len())
+                }
+                Line::Passed { line } | Line::Barred { line, .. } => {
+                    match from.iter().position(|n| n == line) {
+                        Some(new) => *line = new,
+                        None => continue,
+                    }
                 }
                 _ => {}
             }
@@ -551,6 +584,60 @@ impl Chat {
 
     pub fn first(&self) -> &Instruction {
         &self.first
+    }
+
+    /// The first message as the model may see it.
+    pub fn opening(&self) -> &str {
+        if self.barred().contains(&1) {
+            crate::context::BARRED
+        } else {
+            self.first.as_str()
+        }
+    }
+
+    /// The messages that a hook has blocked, each with the instructions of the skill that it names.
+    pub fn barred(&self) -> HashSet<usize> {
+        let mut all: HashSet<usize> = self
+            .live()
+            .filter_map(|(_, line)| match line {
+                Line::Barred { line, .. } => Some(*line),
+                _ => None,
+            })
+            .collect();
+        if !all.is_empty() {
+            let mut lines = self.live().filter(|(_, line)| !line.is_aside()).peekable();
+            while let Some((n, _)) = lines.next() {
+                if let Some((next, line)) = lines.peek()
+                    && all.contains(&n)
+                    && matches!(
+                        line,
+                        Line::Nudged {
+                            why: Nudge::Skill,
+                            ..
+                        }
+                    )
+                {
+                    all.insert(*next);
+                }
+            }
+        }
+        all
+    }
+
+    /// The messages that the model has not answered yet and that no hook has judged.
+    pub fn unchecked(&self) -> Vec<usize> {
+        let mut judged = HashSet::new();
+        let mut found = Vec::new();
+        for (n, line) in self.live().rev() {
+            match line {
+                Line::Replied { .. } => break,
+                Line::Passed { line } | Line::Barred { line, .. } => drop(judged.insert(*line)),
+                Line::Opened { .. } | Line::Said { .. } if !judged.contains(&n) => found.push(n),
+                _ => {}
+            }
+        }
+        found.reverse();
+        found
     }
 
     /// Those of the first message.
