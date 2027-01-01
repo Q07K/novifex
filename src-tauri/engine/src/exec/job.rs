@@ -390,13 +390,15 @@ mod tests {
     use std::process::{Child, Command, Stdio};
     use std::time::{Duration, Instant};
 
+    type Started = std::io::Result<(Child, Option<Job>)>;
+
     /// Starts a line in the shell and waits until each of these files gets new text all the time.
     fn beating(temp: &Temp, line: &str, files: &[&str]) -> (Child, Option<Job>) {
         beating_by(Job::start, temp, line, files)
     }
 
     fn beating_by(
-        start: fn(&mut Command) -> std::io::Result<(Child, Option<Job>)>,
+        start: fn(&mut Command) -> Started,
         temp: &Temp,
         line: &str,
         files: &[&str],
@@ -481,7 +483,8 @@ mod tests {
         let line = |file: &str| format!("{BEAT} beat {file} & sleep 0.2");
         let (mut one, kept) = beating_by(Job::start_apart, &temp, &line("a"), &["a"]);
         let (mut two, dropped) = beating_by(Job::start_apart, &temp, &line("b"), &["b"]);
-        (one.wait().unwrap(), two.wait().unwrap());
+        one.wait().unwrap();
+        two.wait().unwrap();
         kept.unwrap().let_go();
         drop(dropped);
         let (a, b) = (all_ended(&temp, &["a"]), all_ended(&temp, &["b"]));

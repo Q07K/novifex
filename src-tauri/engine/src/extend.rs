@@ -9,6 +9,7 @@ mod state;
 mod tools;
 
 pub use live::Live;
+pub use plugin::json;
 
 use crate::desk::Inner;
 use crate::exec::Folder;

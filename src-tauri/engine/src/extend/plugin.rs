@@ -88,7 +88,7 @@ pub fn all(home: &Path) -> Vec<Plugin> {
     names.into_iter().map(one).collect()
 }
 
-fn json(folder: &Folder, path: &str) -> Result<Value, String> {
+pub fn json(folder: &Folder, path: &str) -> Result<Value, String> {
     let at = folder.place(path)?;
     if !at.inside {
         return Err(format!("{path} leads out of the plugin."));
