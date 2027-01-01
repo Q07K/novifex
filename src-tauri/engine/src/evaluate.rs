@@ -276,6 +276,8 @@ impl Plan {
             after_change: &|_| {},
             skill: &|_| None,
             hand_over: &|_, _| Err("Nobody else is here.".into()),
+            // They would make the model look better or worse than it is.
+            hooks: None,
         }
         .drive()
         .unwrap_or_else(End::Failed);

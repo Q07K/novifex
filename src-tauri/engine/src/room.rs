@@ -41,7 +41,21 @@ pub struct Room {
     stop: Mutex<Stop>,
 }
 
+/// How the work on a chat begins.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Begins {
+    New,
+    /// It has what was said in another chat.
+    Copy,
+    /// This program has opened it from its file.
+    Again,
+}
+
 struct Now {
+    /// Until its first work here.
+    begins: Option<Begins>,
+    /// What the person was told next to the chat and does not need to hear again.
+    heard_of: HashSet<String>,
     saved: Saved,
     /// How large the file was when `follow` last looked.
     size: u64,
@@ -117,6 +131,8 @@ impl Room {
         tell: Tell,
     ) -> Self {
         let now = Now {
+            begins: Some(Begins::Again),
+            heard_of: HashSet::new(),
             meter: show::meter(&saved.chat),
             saved,
             size: 0,
@@ -189,6 +205,20 @@ impl Room {
     /// When each line was written.
     pub fn times(&self) -> Vec<u64> {
         self.now().saved.at.clone()
+    }
+
+    /// How its work begins. Only for the first one who asks.
+    pub fn begins(&self) -> Option<Begins> {
+        self.now().begins.take()
+    }
+
+    pub fn set_begins(&self, begins: Begins) {
+        self.now().begins = Some(begins);
+    }
+
+    /// Whether the person has not been told this yet. They are then.
+    pub fn is_news(&self, text: &str) -> bool {
+        self.now().heard_of.insert(text.into())
     }
 
     pub fn mode(&self) -> Mode {

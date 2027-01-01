@@ -427,6 +427,24 @@ fn weighs_the_same_as_it_sends() {
 }
 
 #[test]
+fn knows_what_the_model_still_gets() {
+    let mut c = chat("a");
+    let line = hooked("SessionStart", "rules");
+    let has = |c: &Chat| context::still_has(c, &line);
+    assert!(!has(&c));
+    let before = reply(&mut c, "b", 0);
+    add(&mut c, line.clone());
+    assert!(has(&c) && !context::still_has(&c, &hooked("SessionStart", "other")));
+    let mut back = c.clone();
+    add(&mut back, Line::Rewound { to: before });
+    assert!(!has(&back));
+    let upto = say(&mut c, "c");
+    let text = "notes".into();
+    add(&mut c, Line::Summed { upto, text });
+    assert!(!has(&c));
+}
+
+#[test]
 fn counts_how_often_the_end_was_refused() {
     let mut c = chat("a");
     for n in 0..3 {

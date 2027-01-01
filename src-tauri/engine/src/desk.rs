@@ -2,7 +2,8 @@
 
 use crate::drive::{End, Work};
 use crate::exec::{Folder, Shell, Writes};
-use crate::room::{Room, Tell, said};
+use crate::hooks::{self, Hooks};
+use crate::room::{Begins, Room, Tell, said};
 use crate::settings::{Pick, ServerSettings, Settings};
 use crate::store::{Store, resting};
 use crate::titles::Titles;
@@ -528,6 +529,7 @@ impl Inner {
                 let _lock = self.store.must_lock(&chat)?;
                 self.store.bin(&chat)?;
                 evaluate::forget(self, &chat);
+                hooks::forget(&self.home, &chat);
                 self.servers.end_chat(&chat);
                 self.rooms().remove(&chat);
                 drafts::bin(&self.home, &chat);
@@ -707,6 +709,10 @@ impl Inner {
     ) -> Result<Arc<Room>, String> {
         // In a copy this is the only line that says when it was made.
         let is_copy = chat.about().kind == Kind::Fork;
+        let begins = match chat.about().kind {
+            Kind::Fork | Kind::Side => Begins::Copy,
+            _ => Begins::New,
+        };
         if is_copy || chat.about().kind == Kind::Main && mode != self.usual_mode(&chat.about()) {
             chat.push(Line::Mode { mode })
                 .map_err(|e| format!("Internal error: {e}."))?;
@@ -726,6 +732,7 @@ impl Inner {
             Arc::clone(&self.store),
             Arc::clone(&self.tell),
         ));
+        room.set_begins(begins);
         self.rooms().insert(id, Arc::clone(&room));
         Ok(room)
     }
@@ -740,8 +747,9 @@ impl Inner {
     ) -> Result<Arc<Room>, String> {
         let source = self.fresh(from)?;
         let chat = source.chat();
+        let whole = chat.lines().len();
         let old = source.about();
-        let line = line.unwrap_or(chat.lines().len() - 1);
+        let line = line.unwrap_or(whole - 1);
         let about = About {
             kind,
             parent: Some(Parent {
@@ -752,9 +760,12 @@ impl Inner {
             folder: folder.unwrap_or(old.folder),
             ..old
         };
-        let (copy, lines) = chat
+        let (mut copy, lines) = chat
             .copy(line, about)
             .map_err(|e| format!("Internal error: {e}."))?;
+        if kind == Kind::Agent {
+            copy = hooks::checked(&self.home, copy);
+        }
         let mode = if matches!(kind, Kind::Side | Kind::Agent) {
             Mode::Look
         } else {
@@ -984,6 +995,7 @@ impl Inner {
             after_change: &after_change,
             skill: &skill,
             hand_over: &hand_over,
+            hooks: Hooks::of(self, room, &folder),
         };
         work.drive()
     }
@@ -1019,6 +1031,9 @@ impl Inner {
             let known = known.filter(|t| usable(&t.name)).collect();
             room.add(opening::head(folder, &self.shell, known, &notes, limits))?;
             extend::tell_changed(self, folder.root());
+            if about.kind != Kind::Agent {
+                extend::tell_waiting(self);
+            }
         }
         Ok(tools)
     }
@@ -1107,7 +1122,7 @@ impl Inner {
         pick: Option<Pick>,
         stop: &Stop,
     ) -> Result<Arc<Room>, String> {
-        let chat = from.chat();
+        let chat = hooks::checked(&self.home, from.chat());
         let mut task = tools::helper::instruction(role, task, &context::asked(&chat))?;
         let own = chat.about();
         let settings = Settings::load(&self.home, own.folder.as_ref());
@@ -1149,7 +1164,7 @@ impl Inner {
             kind: Kind::Agent,
             parent: Some(Parent {
                 chat: from.id.clone(),
-                line: chat.lines().len() - 1,
+                line: from.chat().lines().len() - 1,
             }),
             ..own
         };
@@ -1216,4 +1231,4 @@ fn helper_title(role: &str, task: &str) -> Line {
 
 mod orders;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

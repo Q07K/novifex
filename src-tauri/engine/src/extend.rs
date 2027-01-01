@@ -160,8 +160,13 @@ pub fn servers(home: &Path, state: &State) -> Vec<wire::Mcp> {
         .collect()
 }
 
+/// The hooks that may run now.
+pub fn hooks_on(home: &Path) -> Vec<Hook> {
+    hooks(home, &state::load(home).unwrap_or_default()).0
+}
+
 /// The hooks that may run, and the plugins whose hooks wait for another yes.
-pub fn hooks(home: &Path, state: &State) -> (Vec<Hook>, Vec<String>) {
+fn hooks(home: &Path, state: &State) -> (Vec<Hook>, Vec<String>) {
     let (mut run, mut wait) = (Vec::new(), Vec::new());
     for plugin in plugin::all(home) {
         match state.plugins.get(&plugin.name).map(|a| a.hooks(&plugin)) {
@@ -469,17 +474,60 @@ pub fn tell_changed(desk: &Inner, folder: &Path) {
     }
 }
 
+/// Tells of hooks that the person believes to be on.
+pub fn tell_waiting(desk: &Inner) {
+    let state = state::load(&desk.home).unwrap_or_default();
+    let (_, names) = hooks(&desk.home, &state);
+    if !names.is_empty() {
+        let text = format!(
+            "The hooks of these plugins wait for your permission, so they do not run: {}. You find them under Extensions.",
+            names.join(", ")
+        );
+        (desk.tell)(Event::Notice { text });
+    }
+}
+
+/// A skill that a message names.
+pub struct Meant {
+    pub name: String,
+    /// What the person wrote after the name.
+    pub task: String,
+    /// Where it comes from, as hooks hear it.
+    pub source: &'static str,
+}
+
+/// The skill that is on and that a message starts with.
+pub fn meant(desk: &Inner, folder: &Path, text: &str) -> Option<Meant> {
+    let (skill, _, task) = named(desk, folder, text).filter(|(skill, ..)| skill.on)?;
+    Some(Meant {
+        name: skill.name,
+        task: task.into(),
+        source: match skill.from.as_str() {
+            "app" => "builtin",
+            "person" => "userSettings",
+            "project" => "projectSettings",
+            _ => "plugin",
+        },
+    })
+}
+
+/// The skill that a message starts with, what the person called it, and the rest of the message.
+fn named<'a>(desk: &Inner, folder: &Path, text: &'a str) -> Option<(Skill, &'a str, &'a str)> {
+    let text = text.trim_start().strip_prefix('/')?;
+    let (called, task) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
+    let state = state::load(&desk.home).unwrap_or_default();
+    let skills = skills(&desk.home, Some(folder), &state);
+    let skill = skill::named(&skills, called).filter(|_| !called.is_empty())?;
+    Some((skill.clone(), called, task.trim()))
+}
+
 /// The instructions of the skill a message starts with, for example "/deploy the login page". `guest` is the program
 /// that works on the chat. What is meant for that one is no skill.
 pub fn chosen(desk: &Inner, folder: &Path, guest: Option<&str>, text: &str) -> Option<String> {
     if guest.is_some_and(|guest| guest::meant(guest, text).is_some()) {
         return None;
     }
-    let text = text.trim_start().strip_prefix('/')?;
-    let (called, task) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
-    let state = state::load(&desk.home).unwrap_or_default();
-    let skills = skills(&desk.home, Some(folder), &state);
-    let skill = skill::named(&skills, called).filter(|_| !called.is_empty())?;
+    let (skill, called, task) = named(desk, folder, text)?;
     // The app has commands with these names. Whoever sends one as text does not mean a skill that is off.
     if !skill.on && ["review", "explore"].contains(&called.to_lowercase().as_str()) {
         return None;
@@ -489,7 +537,7 @@ pub fn chosen(desk: &Inner, folder: &Path, guest: Option<&str>, text: &str) -> O
         format!(
             "[The user started this message with /{name}. That is the name of a skill ({origin}). Follow its instructions. \
              What the user wrote after the name is the task.]\n{}",
-            skill.instructions(task.trim())
+            skill.instructions(task)
         )
     } else {
         let why = if skill.text.is_empty() {

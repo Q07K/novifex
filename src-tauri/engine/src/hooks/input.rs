@@ -8,11 +8,35 @@ use serde_json::{Map, Value, json};
 use std::path::Path;
 
 /// Whose work it is.
+#[derive(Clone)]
 pub struct Who {
     /// The chat. For a helper, the one that gave it its work.
     pub session: String,
     /// Number and kind of a helper.
     pub agent: Option<(String, &'static str)>,
+    /// For a helper, the message there that its work is for.
+    pub prompt: Option<usize>,
+}
+
+impl Who {
+    /// A chat that is no helper.
+    pub fn main(chat: &str) -> Self {
+        Self {
+            session: chat.into(),
+            agent: None,
+            prompt: None,
+        }
+    }
+
+    /// The chat that does the work.
+    pub fn own(&self) -> &str {
+        self.agent.as_ref().map_or(&self.session, |(id, _)| id)
+    }
+
+    /// The name of a message. `line` is the one in the chat that does the work.
+    pub fn prompt_id(&self, line: usize) -> String {
+        format!("{}-{}", self.session, self.prompt.unwrap_or(line))
+    }
 }
 
 /// What every hook is told. `line` is the message that the work is about.
@@ -35,7 +59,7 @@ pub fn base(
     // These two first, because some hooks only look at the start.
     say("hook_event_name", on.name());
     say("session_id", &who.session);
-    say("prompt_id", &format!("{}-{line}", who.session));
+    say("prompt_id", &who.prompt_id(line));
     say("transcript_path", &transcript.to_string_lossy());
     say("cwd", &cwd.to_string_lossy());
     say("permission_mode", mode);
@@ -205,10 +229,7 @@ mod tests {
 
     #[test]
     fn says_who_and_where() {
-        let main = Who {
-            session: "c1".into(),
-            agent: None,
-        };
+        let main = Who::main("c1");
         let told = named(&main, Mode::Ask);
         let text = Value::Object(told.clone()).to_string();
         let start = r#"{"hook_event_name":"Stop","session_id":"c1","#;
@@ -222,18 +243,16 @@ mod tests {
         let helper = Who {
             session: "c1".into(),
             agent: Some(("h2".into(), "Explore")),
+            prompt: Some(3),
         };
         let told = named(&helper, Mode::Look);
         let ids = ["session_id", "prompt_id", "agent_id", "agent_type"].map(|key| &told[key]);
-        assert_eq!(ids, ["c1", "c1-7", "h2", "Explore"]);
+        assert_eq!(ids, ["c1", "c1-3", "h2", "Explore"]);
     }
 
     #[test]
     fn modes() {
-        let who = Who {
-            session: "c".into(),
-            agent: None,
-        };
+        let who = Who::main("c");
         let of = |mode| named(&who, mode)["permission_mode"].clone();
         let all = [Mode::Look, Mode::Ask, Mode::All].map(of);
         assert_eq!(all, ["plan", "default", "bypassPermissions"]);

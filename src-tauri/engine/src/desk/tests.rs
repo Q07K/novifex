@@ -7,16 +7,16 @@ use novifex_wire::work;
 use serde_json::json;
 use std::sync::mpsc::{Receiver, channel};
 
-struct Try {
-    desk: Desk,
-    events: Receiver<Event>,
-    model: FakeModel,
-    work: Temp,
-    home: Temp,
+pub(crate) struct Try {
+    pub desk: Desk,
+    pub events: Receiver<Event>,
+    pub model: FakeModel,
+    pub work: Temp,
+    pub home: Temp,
 }
 
 impl Try {
-    fn new(window: u32, replies: Vec<Say>) -> Self {
+    pub fn new(window: u32, replies: Vec<Say>) -> Self {
         let (work, home) = (Temp::new(), Temp::new());
         let (send, events) = channel();
         let desk = Desk::open(home.path().into(), move |e| drop(send.send(e)));
@@ -29,11 +29,19 @@ impl Try {
         }
     }
 
-    fn chat(&self, command: C) -> Result<Answer, String> {
+    /// Ends the program and starts it again.
+    pub fn open_again(&mut self) {
+        self.desk.close();
+        let (send, events) = channel();
+        self.desk = Desk::open(self.home.path().into(), move |e| drop(send.send(e)));
+        self.events = events;
+    }
+
+    pub fn chat(&self, command: C) -> Result<Answer, String> {
         self.desk.order(Command::Chat(command))
     }
 
-    fn start(&self, text: &str, mode: M) -> String {
+    pub fn start(&self, text: &str, mode: M) -> String {
         let folder = self.work.path().to_string_lossy().into();
         let start = Start {
             folder,
@@ -46,7 +54,7 @@ impl Try {
     }
 
     /// Waits for an event that fits.
-    fn until<T>(&self, mut pick: impl FnMut(&Event) -> Option<T>) -> T {
+    pub fn until<T>(&self, mut pick: impl FnMut(&Event) -> Option<T>) -> T {
         loop {
             let event = self
                 .events
@@ -58,14 +66,14 @@ impl Try {
         }
     }
 
-    fn until_state(&self, id: &str, state: State) {
+    pub fn until_state(&self, id: &str, state: State) {
         self.until(|e| {
             matches!(e, Event::Chat(chat::Event::Card(c)) if c.id == id && c.state == state)
                 .then_some(())
         });
     }
 
-    fn until_asked(&self) -> chat::Ask {
+    pub fn until_asked(&self) -> chat::Ask {
         self.until(|e| {
             if let Event::Chat(chat::Event::Ask(ask)) = e {
                 Some(ask.clone())
@@ -75,7 +83,7 @@ impl Try {
         })
     }
 
-    fn view(&self, id: &str) -> View {
+    pub fn view(&self, id: &str) -> View {
         match self.chat(C::Open { chat: id.into() }) {
             Ok(Answer::Chat(chat::Answer::Chat(view))) => *view,
             other => panic!("{other:?}"),
@@ -83,7 +91,7 @@ impl Try {
     }
 }
 
-fn started(answer: Result<Answer, String>) -> String {
+pub(crate) fn started(answer: Result<Answer, String>) -> String {
     match answer {
         Ok(Answer::Chat(chat::Answer::Started { chat })) => chat,
         other => panic!("{other:?}"),

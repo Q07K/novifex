@@ -205,6 +205,12 @@ pub fn from_hook(event: &str, from: &str, text: &str) -> String {
     format!("[Hook of the plugin {from}, {event}]\n{text}\n[end of the hook]")
 }
 
+/// Whether the model still gets this line with the next request.
+pub fn still_has(chat: &Chat, line: &Line) -> bool {
+    let from = summed(chat).map_or(0, |(upto, _)| upto);
+    chat.live().any(|(n, other)| n >= from && other == line)
+}
+
 /// How often in a row a hook has not let the work end. Work with a tool or a message of the person starts a new count.
 pub fn stops(chat: &Chat) -> usize {
     let (mut count, mut within) = (0, false);

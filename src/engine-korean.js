@@ -307,6 +307,7 @@ export const sentences = {
   'Another skill with this name goes first.': '이름이 같은 다른 스킬을 먼저 씁니다.',
   'It has changed since you allowed it. Read it and allow it again if you still want it.': '허용한 뒤에 내용이 바뀌었습니다. 읽어 보고, 계속 쓰려면 다시 허용하세요.',
   'These skills of the project have changed since you allowed them: {}. The model gets them again when you allow them under Extensions.': '허용한 뒤에 내용이 바뀐 프로젝트 스킬이 있습니다: {0}. "확장"에서 다시 허용하면 모델이 쓸 수 있습니다.',
+  'The hooks of these plugins wait for your permission, so they do not run: {}. You find them under Extensions.': '허용을 기다리느라 돌지 않는 플러그인 훅이 있습니다: {0}. "확장"에서 확인하고 허용할 수 있습니다.',
   'There is no such plugin.': '플러그인을 찾을 수 없습니다. 이미 지웠을 수 있습니다.',
   'There is no such server.': 'MCP 서버를 찾을 수 없습니다. 이미 지웠을 수 있습니다.',
   'Turn on its plugin first.': '플러그인을 먼저 켜세요.',
@@ -331,6 +332,11 @@ export const sentences = {
   'A hook of {plugin} wants to change the result of a tool, but Novifex cannot change the result. The model got it as it was.': '{plugin} 플러그인의 훅이 도구의 결과를 바꾸려 했지만 Novifex는 바꿀 수 없습니다. 모델은 원래 결과를 받았습니다.',
   'The hook wants another input for this tool, but Novifex cannot change the input. So it did not run.': '훅이 도구에 넘길 내용을 바꾸려 했지만 Novifex는 바꿀 수 없어서 도구를 돌리지 않았습니다.',
   'No reason was given.': '까닭은 알려 주지 않았습니다.',
+  'Blocked by the hook of {plugin}: {why}': '{plugin} 플러그인의 훅이 이 메시지를 막았습니다: {why!}',
+  'Ended by the hook of {plugin}: {why}': '{plugin} 플러그인의 훅이 일을 끝냈습니다: {why!}',
+  'The hooks for {} say more than there is room for. The model does not get all of it.': '{0} 훅이 남긴 글이 너무 길어서 모델에게는 일부만 보냅니다.',
+  'The chat could not be written down for hooks, so they may miss something: {e}': '훅이 읽을 대화 기록을 쓰지 못했습니다. 훅이 놓치는 내용이 있을 수 있습니다: {e!}',
+  'No hook had seen this message yet, so the helper did not get it.': '훅이 아직 확인하지 않은 메시지라서 서브에이전트에게 보내지 않았습니다.',
   'Hook of {}: {}': '{0} 플러그인의 훅: {1}',
 
   // engine/src/extend/plugin.rs

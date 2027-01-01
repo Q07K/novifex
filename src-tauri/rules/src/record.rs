@@ -597,13 +597,18 @@ impl Chat {
 
     /// The messages that a hook has blocked, each with the instructions of the skill that it names.
     pub fn barred(&self) -> HashSet<usize> {
-        let mut all: HashSet<usize> = self
+        let barred = self
             .live()
             .filter_map(|(_, line)| match line {
                 Line::Barred { line, .. } => Some(*line),
                 _ => None,
             })
             .collect();
+        self.with_skills(barred)
+    }
+
+    /// These messages, each with the instructions of the skill that it names.
+    pub fn with_skills(&self, mut all: HashSet<usize>) -> HashSet<usize> {
         if !all.is_empty() {
             let mut lines = self.live().filter(|(_, line)| !line.is_aside()).peekable();
             while let Some((n, _)) = lines.next() {

@@ -2,6 +2,7 @@
 
 use crate::changes::{By, TOO_LARGE, is_too_large};
 use crate::exec::{Folder, Shell, Writes};
+use crate::hooks::{Checked, Hooks};
 use crate::room::{Room, said};
 use crate::show;
 use crate::tools::{At, Does, Host, Outcome};
@@ -49,6 +50,8 @@ pub struct Work<'a> {
     pub skill: &'a dyn Fn(&str) -> Option<Line>,
     /// Lets another chat do a piece of work.
     pub hand_over: &'a dyn Fn(&str, &str) -> Outcome,
+    /// The programs of plugins that want to know what happens, if there are any.
+    pub hooks: Option<Hooks<'a>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -85,6 +88,14 @@ impl Work<'_> {
                 })?;
                 return Ok(End::Stopped);
             }
+            if let Some(hooks) = &self.hooks {
+                if let Some(why) = hooks.start(&self.limits, &self.stop)? {
+                    return self.fail(why);
+                }
+                if self.stop.pressed() {
+                    continue;
+                }
+            }
             for message in room.take_now() {
                 self.say(message)?;
             }
@@ -96,7 +107,15 @@ impl Work<'_> {
             if let Some(tools) = (self.more)()? {
                 self.tools = tools;
             }
-            match context::next(&self.chat(), &self.limits, refused > 0) {
+            let next = context::next(&self.chat(), &self.limits, refused > 0);
+            if let (Some(hooks), Next::Ask { .. } | Next::Sum { .. }) = (&self.hooks, &next) {
+                match hooks.check(&self.limits, &self.stop)? {
+                    Checked::Nothing => {}
+                    Checked::More => continue,
+                    Checked::End(why) => return self.fail(why),
+                }
+            }
+            match next {
                 Next::Ask {
                     request,
                     guess,
@@ -130,6 +149,11 @@ impl Work<'_> {
                             };
                             let text = context::summary(&room.chat(), upto, notes, &self.limits);
                             room.add(Line::Summed { upto, text })?;
+                            if let Some(hooks) = &self.hooks
+                                && let Some(why) = hooks.start_anew(&self.limits, &self.stop)?
+                            {
+                                return self.fail(why);
+                            }
                         }
                         Sent::TooLong => refused += 1,
                         Sent::Stopped => {}
