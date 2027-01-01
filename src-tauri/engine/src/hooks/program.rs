@@ -26,7 +26,7 @@ pub struct Around<'a> {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ended {
-    /// `None` if it was stopped, took too long or was killed.
+    /// `None` if we ended it, because it took too long or the person wanted it.
     pub code: Option<i32>,
     pub out: String,
     pub err: String,
@@ -163,7 +163,8 @@ impl Running {
         let mut late = false;
         let code = loop {
             match self.child.try_wait() {
-                Ok(Some(status)) => break status.code(),
+                // One that was killed has no code of its own. It has failed.
+                Ok(Some(status)) => break status.code().or(Some(-1)),
                 Ok(None) => {}
                 Err(_) => break None,
             }

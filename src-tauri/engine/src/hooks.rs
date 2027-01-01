@@ -1,7 +1,9 @@
 //! Runs the hooks of plugins: programs that Claude Code would start at set times. They follow its rules, so that a
 //! plugin made for it works here as it is.
 
+mod answer;
 mod config;
+mod input;
 mod program;
 
 use std::path::{Path, PathBuf};

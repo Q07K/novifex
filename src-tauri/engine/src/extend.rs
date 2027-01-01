@@ -10,6 +10,7 @@ mod tools;
 
 pub use live::Live;
 pub use plugin::json;
+pub use tools::inner;
 
 use crate::desk::Inner;
 use crate::exec::Folder;

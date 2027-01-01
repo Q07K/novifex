@@ -26,7 +26,7 @@ pub enum On {
 }
 
 impl On {
-    const ALL: [Self; 10] = [
+    pub const ALL: [Self; 10] = [
         Self::SessionStart,
         Self::UserPromptSubmit,
         Self::UserPromptExpansion,
