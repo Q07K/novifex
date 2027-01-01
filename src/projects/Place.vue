@@ -35,7 +35,7 @@ const whole = computed(() => [branch(), isCopy(props.folder) && t('copy'), props
   align-items: center;
   align-content: start;
   min-width: 0;
-  max-height: var(--space-20);
+  max-height: 1lh;
   overflow: clip;
 }
 

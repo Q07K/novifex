@@ -59,12 +59,14 @@ watch(page, () => told.value === 'failed' && (told.value = ''))
             <component :is="icon" :size="16" aria-hidden="true" />{{ t(name) }}
           </button>
         </nav>
-        <div class="page">
-          <div class="inside">
-            <Banner v-for="problem in state.settings.problems" :key="problem" tone="warning" :text="fromEngine(problem)" />
-            <!-- That page has two faces, each with a title of its own. -->
-            <h1 v-if="page !== 'servers'">{{ t(page) }}</h1>
-            <component :is="pages[page].view" :key="page + failures" />
+        <div class="paper">
+          <div class="page">
+            <div class="inside">
+              <Banner v-for="problem in state.settings.problems" :key="problem" tone="warning" :text="fromEngine(problem)" />
+              <!-- That page has two faces, each with a title of its own. -->
+              <h1 v-if="page !== 'servers'">{{ t(page) }}</h1>
+              <component :is="pages[page].view" :key="page + failures" />
+            </div>
           </div>
         </div>
       </div>
@@ -108,9 +110,8 @@ nav {
   display: grid;
   align-content: start;
   gap: var(--space-4);
-  padding: var(--space-12);
+  padding: var(--space-8);
   overflow: auto;
-  border-inline-end: var(--border-thin) solid var(--color-border);
 }
 
 nav .row {
@@ -121,7 +122,12 @@ nav .row[aria-current='false']:hover {
   background: var(--color-hover);
 }
 
+.paper {
+  margin: 0 var(--space-16) var(--space-16) 0;
+}
+
 .page {
+  height: 100%;
   overflow: auto;
 }
 
@@ -141,9 +147,10 @@ nav .row[aria-current='false']:hover {
   nav {
     display: flex;
     flex-wrap: wrap;
-    padding: var(--space-8);
-    border-inline-end: 0;
-    border-bottom: var(--border-thin) solid var(--color-border);
+  }
+
+  .paper {
+    margin-inline-start: var(--space-16);
   }
 
   nav .row {

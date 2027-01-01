@@ -38,15 +38,18 @@ pub fn apart(chat: &Chat) -> Request {
     }
 }
 
-/// The title in the answer of a model, unless the answer is something else.
-pub fn read(answer: &str) -> Option<String> {
-    // Marks that turn the direction of the text could make a title look like something else.
+/// Without what nobody sees. Marks that turn the direction of the text could make it look like something else.
+pub(crate) fn visible(line: &str) -> String {
     let hidden = |c: char| {
         c.is_control()
             || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
     };
-    let line = answer.lines().map(str::trim).find(|l| !l.is_empty())?;
-    let line: String = line.chars().filter(|c| !hidden(*c)).collect();
+    line.chars().filter(|c| !hidden(*c)).collect()
+}
+
+/// The title in the answer of a model, unless the answer is something else.
+pub fn read(answer: &str) -> Option<String> {
+    let line = visible(answer.lines().map(str::trim).find(|l| !l.is_empty())?);
     let frame: &[char] = &[
         '#', '*', '_', '`', '"', '\'', '“', '”', '‘', '’', '「', '」', ' ',
     ];

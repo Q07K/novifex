@@ -9,6 +9,7 @@ pub mod record;
 pub mod repeat;
 pub mod route;
 pub mod share;
+pub mod suggest;
 pub mod title;
 pub mod todo;
 

@@ -824,6 +824,45 @@ fn a_message_waits_for_a_title_that_is_nearly_there() {
     assert_eq!(t.model.seen.lock().unwrap().len(), 3);
 }
 
+/// vLLM keeps what it has read, so waiting would win nothing.
+#[test]
+fn on_vllm_a_message_goes_out_at_once_and_the_title_is_asked_for_again() {
+    let replies = vec![
+        Say::Text("Done."),
+        Say::Late("Too late"),
+        Say::Text("Done again."),
+        Say::Text("Fix the login"),
+    ];
+    let mut t = Try::new(32768, Vec::new());
+    t.model = FakeModel::made_by("vllm", 32768, replies);
+    let hello = Command::Hello {
+        app: "test".into(),
+        version: VERSION,
+    };
+    t.desk.order(hello).unwrap();
+    let id = t.start("The login is broken", M::Ask);
+    let since = Instant::now();
+    while t.model.seen.lock().unwrap().len() < 2 {
+        assert!(since.elapsed() < Duration::from_secs(20));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let send = C::Send {
+        chat: id.clone(),
+        text: "And the logout".into(),
+        when: When::After,
+        seen: None,
+        pictures: Vec::new(),
+    };
+    t.chat(send).unwrap();
+    let title = t.until(|e| match e {
+        Event::Chat(chat::Event::Card(c)) if ["Too late", "Fix the login"].contains(&&*c.title) => {
+            Some(c.title.clone())
+        }
+        _ => None,
+    });
+    assert_eq!(title, "Fix the login");
+}
+
 #[test]
 fn a_title_by_another_model_says_nothing_about_the_speed_of_this_one() {
     let t = Try::new(32768, vec![Say::Text("Done."), Say::Text("Fix the login")]);
@@ -1184,6 +1223,7 @@ mod daily;
 mod orders;
 mod pictures;
 mod seams;
+mod suggestions;
 
 #[test]
 fn tokens_count_as_soon_as_the_server_names_any() {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { asRange, findIn, findLines, linesOf, widest, withMarks } from '../src/files/lines.js'
 import { above, fullPath, moveTo, rowsOf, toAsk } from '../src/files/tree.js'
-import { kindOf, sizeOfSvg, sizeText } from '../src/files/kinds.js'
+import { kindOf, sizeOfSvg, sizeText, timeText } from '../src/files/kinds.js'
 
 const entry = (name, more) => ({ name, folder: !name.includes('.'), size: 1, changed: 1, ignored: false, ...more })
 const listing = (path, names, more) => ({ path, entries: names.map((one) => (typeof one === 'string' ? entry(one) : one)), more: false, why: '', ...more })
@@ -119,6 +119,7 @@ test('the name of a file and what is in it say how it is shown', () => {
   assert.deepEqual(['a.js', 'A.SVG', 'a.md', 'a.html', 'a'].map((path) => kind(path)), ['text', 'svg', 'markdown', 'html', 'text'])
   assert.equal(kind('a.svg', { text: { text: '', cut: true } }), 'text')
   assert.equal(kind('a.txt', { picture: { base64: '', kind: 'image/png' } }), 'picture')
+  assert.equal(kind('a.txt', { media: { kind: 'video/mp4' } }), 'media')
   assert.equal(kind('page.fig', 'other'), 'design')
   assert.equal(kind('a.bin', 'other'), 'other')
 })
@@ -133,4 +134,8 @@ test('an SVG says how large it is', () => {
 
 test('a size is said in as few letters as possible', () => {
   assert.deepEqual([0, 999, 1536, 20_480, 1_572_864, 32 * 1024 ** 2].map(sizeText), ['0 B', '999 B', '1.5 KB', '20 KB', '1.5 MB', '32 MB'])
+})
+
+test('a time has hours only if there are any', () => {
+  assert.deepEqual([0, 7.9, 75, 3599.5, 3675].map(timeText), ['0:00', '0:07', '1:15', '59:59', '1:01:15'])
 })

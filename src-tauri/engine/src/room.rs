@@ -101,6 +101,12 @@ pub fn said(message: Queued) -> Line {
     }
 }
 
+/// Whether the record has more for the person to see than when it had `seen` lines.
+fn grew(now: &Now, seen: usize) -> bool {
+    let mut lines = now.saved.chat.lines().iter().skip(seen);
+    lines.any(|line| show::item(0, 0, line).is_some())
+}
+
 impl Room {
     pub fn new(
         id: String,
@@ -203,9 +209,16 @@ impl Room {
 
     /// Whether the person has missed something since the record had `seen` lines. A new name or model does not count.
     pub fn grew_since(&self, seen: usize) -> bool {
+        grew(&self.now(), seen)
+    }
+
+    /// Tells what the person may want to say next, unless the chat has gone on since the record had `seen` lines.
+    pub fn suggest(&self, seen: usize, text: String) {
         let now = self.now();
-        let mut lines = now.saved.chat.lines().iter().skip(seen);
-        lines.any(|line| show::item(0, 0, line).is_some())
+        if now.lock.is_none() && !grew(&now, seen) {
+            let chat = self.id.clone();
+            self.tell(&now, Event::Suggestion { chat, text });
+        }
     }
 
     pub fn set_mode(&self, mode: Mode) {

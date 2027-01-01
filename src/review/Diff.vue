@@ -161,14 +161,8 @@ const spoken = computed(() => {
 .diff {
   position: relative;
   min-height: 0;
-  /* Room for the frame that shows the focus, because the coloured lines would cover it. */
-  margin: var(--border-thick);
   padding-block: var(--space-8) var(--space-64);
   overflow: auto;
   font: var(--text-code);
-}
-
-.diff:focus-visible {
-  outline-offset: 0;
 }
 </style>

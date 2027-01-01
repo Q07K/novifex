@@ -34,15 +34,10 @@ const short = (selector) => selector.split(' > ').at(-1)
 </template>
 
 <style scoped>
-footer {
-  border-top: var(--border-thin) solid var(--color-border);
-  background: var(--color-canvas);
-}
-
 /* Four of them, and a part of the fifth, so that it can be seen that there are more. */
 ul {
   max-height: 144px;
-  padding: var(--space-4) var(--space-12);
+  padding: 0 var(--space-16);
   overflow: auto;
 }
 
@@ -58,7 +53,7 @@ li {
   display: flex;
   align-items: center;
   gap: var(--space-8);
-  padding: var(--space-8) var(--space-12);
+  padding: 0 var(--space-16) var(--space-16);
 }
 
 .line > span {

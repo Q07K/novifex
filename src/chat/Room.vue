@@ -6,12 +6,12 @@ import { ask, on } from '../engine.js'
 import { backIn, copyOf, serveBox, went } from '../comments/sent.js'
 import { hasCanvas, isRead, isSeen, offer, open, openAside } from '../layout/layout.js'
 import { boxOf } from '../layout/same.js'
-import { lookOf } from '../layout/states.js'
 import { aroundOf, toolsFor } from '../layout/around.js'
 import { seen } from '../models/check.js'
 import { look } from '../models/choices.js'
 import { addPiece, draftOf } from '../pieces.js'
 import Place from '../projects/Place.vue'
+import { projectAt } from '../projects/projects.js'
 import { attempt, hold, state } from '../store.js'
 import Badge from '../ui/Badge.vue'
 import Banner from '../ui/Banner.vue'
@@ -36,7 +36,6 @@ import { modelOf, namesOf, piecesOf } from './pictures.js'
 import { newResult, ownHelpers, ownStart, plainTitle } from './rows.js'
 import { linesOf, withBeside, withoutBeside } from './beside.js'
 import { fromText, textOf } from './said.js'
-import Status from './Status.vue'
 import { isWorking } from './status.js'
 import { useSum } from './sum.js'
 import { countOf, filesIn, sumOf, t } from './texts.js'
@@ -58,7 +57,8 @@ const badges = {
   stopped: ['plain', CirclePause, 'stopped'],
   elsewhere: ['plain', CircleArrowOutUpRight, 'elsewhere'],
 }
-const badge = computed(() => badges[card.value.state] ?? (working.value ? [lookOf(card.value).tone, lookOf(card.value).icon, 'working'] : null))
+/** That it works is told where it works. */
+const badge = computed(() => badges[card.value.state])
 
 // Sending
 /** Tools that the skill in the message needs. */
@@ -133,6 +133,8 @@ const level = computed({
   get: () => card.value.effort ?? '',
   set: (value) => attempt(() => act('set_effort', { effort: value || null })),
 })
+/** Gone as soon as the person turns it off. */
+const suggestion = computed(() => (projectAt(card.value.folder).suggest && card.value.state === 'idle' && state.suggestions[id]) || '')
 const isLost = computed(() => hasLostServer(card.value))
 const models = computed(() => modelsWith(isLost.value ? [] : [card.value.server, card.value.model]).map((option) => ({ ...option, disabled: !JSON.parse(option.value)[1] })))
 const tools = computed(() => (card.value.guest ? null : (card.value.with ?? [])))
@@ -283,6 +285,8 @@ watch(() => props.at, goToLine)
           <Button size="small" @click="open({ pane: 'chat', chat: card.parent })">{{ t('openParent') }}</Button>
         </div>
         <Thread ref="thread" :key="String(earlier)" class="thread" :own="isCopied && !earlier" :view="view" :working="working" :helpers="helpers" @continue="(hide) => attempt(() => act('continue', { hide }))" />
+        <!-- It lies over the talk, so that nothing moves for the moment it is there. -->
+        <p class="hint caption" role="status"><span v-if="warned && working">{{ t('stopAgain') }}</span></p>
       </div>
       <div class="lower"><div class="dock">
         <Banner v-if="card.state === 'elsewhere'" tone="info" :text="t('elsewhereAbout')" />
@@ -297,10 +301,9 @@ watch(() => props.at, goToLine)
         <!-- One at a time: every answer needs its own look. -->
         <Approval v-if="asks.length" :key="asks[0].id" :question="asks[0]" :foreign="asks[0].chat !== id" :place="asks.length > 1 ? t('place', { n: 1, all: asks.length }) : ''" />
         <Waiting v-if="view.queue.length" class="queue" :view="view" :back="takeBack" />
-        <Status :view="view" :hint="warned && working ? t('stopAgain') : ''" />
         <p v-if="card.kind === 'test'" class="muted ended">{{ t('testOnly') }}</p>
         <GoOn v-else-if="card.gone" :card="card" />
-        <MessageBox v-else ref="box" data-keyboard flies="chat" :draft="draft" :submit="submit" :folder="card.folder" :tools="tools" :model="modelOf(card)" v-model:needs="needs" :begun="isLookOnly" :guest="card.guest" :helpers="!isLookOnly" @anew="anew(draft, card)" :working="working" :place="working ? t('writeMore') : ''">
+        <MessageBox v-else ref="box" data-keyboard flies="chat" :draft="draft" :submit="submit" :folder="card.folder" :tools="tools" :model="modelOf(card)" v-model:needs="needs" :begun="isLookOnly" :guest="card.guest" :helpers="!isLookOnly" @anew="anew(draft, card)" :working="working" :place="working ? t('writeMore') : ''" :suggestion="suggestion">
           <template #tools>
            <template v-if="!isLookOnly">
             <Pick v-model="mode" :label="t('mode')" :options="modes" />
@@ -440,6 +443,23 @@ watch(() => props.at, goToLine)
 
 .thread {
   grid-row: 2;
+}
+
+.hint {
+  position: relative;
+  grid-row: 2;
+  align-self: end;
+  justify-self: center;
+  width: 100%;
+  max-width: 720px;
+  padding: 0 var(--space-24);
+  pointer-events: none;
+}
+
+.hint > span {
+  padding: var(--space-4) var(--space-8);
+  border-radius: var(--radius-4);
+  background: var(--color-canvas);
 }
 
 .strip {

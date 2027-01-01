@@ -207,7 +207,7 @@ const ready = ref(false)
         <div v-if="problem" class="word"><Banner tone="danger" :text="problem"><Button size="small" @click="again">{{ t('again') }}</Button></Banner></div>
         <p v-if="slow" class="word muted" role="status">{{ t('loading') }}</p>
         <Shown
-          v-else-if="content" ref="shown" v-model:writing="writing[content.path]" :folder="folder" :content="content" :kind="kind" :heavy="isHeavy" :source="source" :wrap="place.wrap"
+          v-else-if="content" ref="shown" v-model:writing="writing[content.path]" :folder="folder" :content="content" :kind="kind" :heavy="isHeavy" :source="source" :wrap="place.wrap" :paper="!at.alone"
           :goal="content.path === at.path ? goal : null" :chat="chat" :gone="gone" @show="show"
         />
         <Empty v-else-if="gone" :icon="FileX" :title="t('goneNew')" :text="t('goneNewText', { path: at.path })" />
@@ -249,12 +249,15 @@ const ready = ref(false)
 
 .columns {
   display: grid;
+  /* Where the sheet starts: right beside the tree, or a little in from the edge of the pane. */
+  --start: 0px;
   grid-template-columns: min(var(--width), 60cqi) minmax(0, 1fr);
   height: 100%;
 }
 
 .alone .columns,
 .folded .columns {
+  --start: var(--space-16);
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -262,12 +265,12 @@ const ready = ref(false)
   position: relative;
   min-width: 0;
   min-height: 0;
-  border-inline-end: var(--border-thin) solid var(--color-border);
 }
 
+/* It lies on the straight part of the edge of the sheet. */
 .line {
   position: absolute;
-  inset: 0 -4px 0 auto;
+  inset: var(--space-12) -4px 28px auto;
   z-index: 3;
   width: 8px;
   cursor: col-resize;
@@ -336,11 +339,8 @@ const ready = ref(false)
   }
 
   .columns {
+    --start: var(--space-16);
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .side {
-    border-inline-end: 0;
   }
 }
 

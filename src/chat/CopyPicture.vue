@@ -17,6 +17,5 @@ const copy = () => attempt(async () => {
 </script>
 
 <template>
-  <Button v-if="small" kind="quiet" size="small" :icon="copied ? Check : Copy" :label="t(copied ? 'copied' : 'copy')" @click="copy" />
-  <Button v-else :icon="copied ? Check : Copy" @click="copy">{{ t(copied ? 'copied' : 'copy') }}</Button>
+  <Button kind="quiet" :size="small ? 'small' : 'medium'" :icon="copied ? Check : Copy" :label="t(copied ? 'copied' : 'copy')" @click="copy" />
 </template>

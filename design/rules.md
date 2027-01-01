@@ -17,6 +17,7 @@
 - Line heights, control heights and corners are multiples of 4. So is spacing, which may also be 2 or 6. Only borders and the focus ring are thinner.
 - A 1px line round a box is drawn inside it and takes no room, so no padding is odd. Spacing is counted from the edge of the box. A divider does not count.
 - A curve that goes round a corner shares its centre: its radius is the corner's plus the space between them. The foot of the shown tab is 14, the fold button's 8 plus 6.
+- A pane is a sheet with four corners of 12. 6 lie between two panes, and between a pane and the edge of the window.
 - Corners: 4 for small controls and rows, 8 for buttons, fields and banners, 12 for cards, menus and the message box, 16 for dialogs, full for switches, pins and the To the end button.
 - Controls are 24, 32 or 40 high. Nothing you can click is smaller than 24 by 24.
 
@@ -39,7 +40,7 @@
 
 - Group with space and a line first. Boxes are for messages, code, and things you pick, answer or type in. Inside a box, only code and text fields have a box of their own. Only things that float have a shadow: menus, dialogs, toasts, the selection bar, the To the end button and a tab you drag.
 - Use `<dialog>` and `popover` for anything above the page, so `z-index` is rarely needed.
-- Motion takes 100 or 200ms and stops when the system asks for less motion.
+- Motion takes 100 or 200ms and stops when the system asks for less motion. Only the signs that something is at work go on for longer: the turning arc, and the three dots where a chat works.
 - Every control keeps a border, even a transparent one. Windows contrast themes make it visible.
 
 ## Icons
@@ -52,4 +53,4 @@
 - No box around steps, to-do items, results or settings that people only read.
 - No badge, dot or pill for a normal state, and no cards for numbers. Show only the name and the value.
 - No text that repeats the title, no small label above a title, and no icon that only decorates.
-- No gradients, glass effects or emoji as icons. The one exception: in the colour of its project, the shown tab fades out into the row below it.
+- No gradients, glass effects or emoji as icons. The one exception: the colour of a project on a shown tab. In the pane in use it fades out into the row below, in the others within the tab.

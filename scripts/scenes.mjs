@@ -74,7 +74,7 @@ export const SCENES = [
   fresh('choosing another model', { act: [click(MODEL)] }),
   fresh('choosing how much it thinks', { act: [click('생각 수준')] }),
   fresh('choosing the program', { act: [click('Novifex')] }),
-  fresh('editing the project', { act: [click('shop 메뉴'), click('프로젝트 편집')] }),
+  fresh('the settings of a project', { act: [click('shop 메뉴'), click('프로젝트 설정')] }),
   fresh('the server is off', { problem: true }),
   fresh('a server elsewhere', { settings: { servers: [{ address: 'https://openrouter.ai/api/v1', model: 'qwen/qwen3-coder' }] }, act: [click('Novifex')] }),
   fresh('another chat works in the folder', { cards: [card('busy', '검색 붙이기', 'running'), ...others], act: [type(ASK), click('시작')] }),
@@ -88,6 +88,7 @@ export const SCENES = [
   chat('running a command', 'running', [said(), replied('시험을 돌려 보겠습니다.', '', [RUN])], { output: [{ call: 4, text: '> vitest run\n\n ✓ test/cart.test.ts (8)\n ✓ test/pay.test.ts (3)\n ⠋ test/session.test.ts' }] }),
   chat('asking for permission', 'asking', [said(), replied('시험을 돌려 보겠습니다.', '', [RUN])], { view: { asks: [APPROVAL] } }),
   chat('not allowed', 'idle', [said(), replied('', '', [RUN]), answered(4, '[The user did not allow this. Find another way or ask them.]', false), replied('알겠습니다. 시험은 돌리지 않았습니다.')], { act: [openSteps] }),
+  { ...chat('a suggestion', 'idle', [said(), replied('세션 만료 시간을 밀리초로 고쳤습니다.')]), suggestion: '테스트도 추가하고 돌려 줘', settings: { projects: { 'c:/work/shop/': { folder: SHOP, suggest: true } } } },
   chat('a tool failed', 'idle', [said(), replied('', THINK, [READ, call(6, 'read', { path: 'src/auth.ts' })]), answered(1, 'export function createSession…'), answered(6, 'There is no file src/auth.ts.', false), replied('`src/auth.ts`는 없어서 `src/session.ts`를 봤습니다.')], { act: [openSteps] }),
   chat('steps folded', 'idle', whole),
   chat('steps unfolded', 'idle', whole, { act: [openSteps] }),
@@ -145,6 +146,8 @@ function answer(scene, kept, area, name, value) {
   const finding = { id: 'reach.silent', title: 'Model server', text: 'The server does not answer.', fix: 'Start it, or check the address.', values: {} }
   const report = scene.problem ? { kind: 'unknown', models: [], findings: [finding] } : { kind: 'vllm', models: [MODEL, 'qwen3-8b'], window: 65536, at_once: 4, findings: [] }
   const parts = [['guide', 3100], ['tools', 6200], ['said', 900], ['files', 24000], ['commands', 7000], ['replies', 3800], ['thinking', 2000]]
+  // `film` of a scene is { bytes, kind }: every file is this film or sound then.
+  const size = scene.film?.bytes.length ?? FILE.length
   const known = {
     chat: {
       list: () => ({ list: scene.cards ?? others }),
@@ -157,10 +160,11 @@ function answer(scene, kept, area, name, value) {
     extend: { list: () => ({ list: { skills: SKILLS, plugins: [], mcp: [], problems: [], cost: 40, place: 'C:/me/skills' } }) },
     model: { find: () => ({ found: scene.find ?? [] }), check: () => ({ report }) },
     files: {
-      known: ({ paths }) => ({ known: paths.map((path) => ({ path, folder: false, size: FILE.length, changed: min(5) })) }),
+      known: ({ paths }) => ({ known: paths.map((path) => ({ path, folder: false, size, changed: min(5) })) }),
       list: ({ paths }) => ({ listed: paths.map((path) => ({ path, more: false, why: '', entries: path === 'src' ? [{ name: 'session.ts', folder: false, size: 160, changed: min(5), ignored: false }] : [{ name: 'src', folder: true, size: 0, changed: min(5), ignored: false }, { name: 'README.md', folder: false, size: 80, changed: min(9), ignored: false }] })) }),
       marks: () => ({ marks: { 'src/session.ts': 'changed' } }),
-      read: ({ path }) => ({ content: { path, size: FILE.length, changed: min(5), what: { text: { text: FILE, cut: false } } } }),
+      read: ({ path }) => ({ content: { path, size: scene.film?.size ?? size, changed: min(5), what: scene.film ? { media: { kind: scene.film.kind } } : { text: { text: FILE, cut: false } } } }),
+      piece: ({ from }) => ({ piece: { base64: scene.film.bytes.subarray(from, from + (1 << 16)).toString('base64'), size, changed: min(5) } }),
     },
     evaluate: { tasks: () => ({ tasks: TASKS }), records: () => ({ records: [] }), now: () => ({ now: null }), used: () => ({ used: { models: [], guests: [] } }) },
     work: { can_copy: () => ({ left: [] }) },
@@ -190,6 +194,7 @@ export async function serve(folder, scene) {
       const [name, value] = typeof order[area] === 'string' ? [order[area]] : Object.entries(order[area] ?? {})[0] ?? []
       send({ done: { id, answer: answer(scene, kept, area, name, value) } })
       if (name === 'open') for (const output of scene.output ?? []) send({ chat: { output: { chat: 'me', ...output } } })
+      if (name === 'open' && scene.suggestion) send({ chat: { suggestion: { chat: 'me', text: scene.suggestion } } })
       if (name === 'list' && scene.ends) setTimeout(() => send({ chat: { card: { ...scene.cards.find(({ id }) => id === scene.ends), state: 'idle' } } }), 300)
       return
     }

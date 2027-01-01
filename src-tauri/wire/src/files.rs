@@ -15,6 +15,13 @@ pub enum Command {
         folder: String,
         path: String,
     },
+    /// A piece of a file, for a film or a sound. These are too large for one answer.
+    Piece {
+        folder: String,
+        path: String,
+        /// The first byte of it. How long it is, the engine says.
+        from: u64,
+    },
     /// Files whose path has all of these words. What git ignores is left out.
     Find {
         folder: String,
@@ -42,6 +49,7 @@ pub enum Answer {
     /// In the order of the question.
     Listed(Vec<Listing>),
     Content(Content),
+    Piece(Piece),
     /// The best ones first.
     Found(Vec<String>),
     Hits {
@@ -100,7 +108,21 @@ pub enum What {
         /// For example `image/png`, from its first bytes.
         kind: String,
     },
+    /// A film or a sound. It is read in pieces.
+    Media {
+        /// For example `video/mp4`, from its first bytes. Whether there is a picture in it, only the player knows.
+        kind: String,
+    },
     Other,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Piece {
+    /// Empty at the end of the file.
+    pub base64: String,
+    /// Of the whole file. If one of them is another than before, the pieces do not belong together.
+    pub size: u64,
+    pub changed: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

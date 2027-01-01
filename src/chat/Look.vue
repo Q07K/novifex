@@ -11,6 +11,8 @@ const props = defineProps({
   name: { type: String, required: true },
   /** {url, width, height, text}, with a `text` if it is an SVG */
   picture: { type: Object, default: null },
+  /** The slot has only a few words. */
+  short: Boolean,
 })
 const emit = defineEmits(['close'])
 
@@ -18,37 +20,63 @@ const STEP = 1.25
 /** Pixels of the longer side. More only takes memory. */
 const MOST = 16_000
 
+/** What stays free beside the window. Above, the buttons of the app are there. */
+const AROUND = 40
+/** The row with the name */
+const HEAD = 48
+/** A small picture still needs the space for its name and the buttons. */
+const LEAST = { width: 560, height: 240 }
+
 const room = useTemplateRef('room')
-const space = ref({ width: 0, height: 0 })
+/** The space that there is at most */
+const most = ref({ width: 0, height: 0 })
+const measure = () => (most.value = { width: innerWidth - 2 * AROUND, height: innerHeight - 2 * AROUND - HEAD })
+measure()
+onMounted(() => addEventListener('resize', measure))
+onBeforeUnmount(() => removeEventListener('resize', measure))
+
 /** 0 is as large as fits. */
 const zoom = ref(0)
 /** An SVG stays sharp, so it may become larger to fill the space. */
 const fitting = computed(() => {
   const { width, height, text } = props.picture
-  return Math.min(space.value.width / width, space.value.height / height, text ? Infinity : 1)
+  return Math.min(most.value.width / width, most.value.height / height, text ? Infinity : 1)
 })
 const scale = computed(() => zoom.value || fitting.value)
 
-const observer = new ResizeObserver(([entry]) => (space.value = { width: entry.contentRect.width, height: entry.contentRect.height }))
-onMounted(() => observer.observe(room.value))
-onBeforeUnmount(() => observer.disconnect())
-
-/** `at` is the place in the room that stays where it is: the mouse, or the middle. */
-async function zoomTo(value, at = { x: space.value.width / 2, y: space.value.height / 2 }) {
+const within = (width, height) => ({ width: Math.min(most.value.width, Math.max(LEAST.width, width)), height: Math.min(most.value.height, Math.max(LEAST.height, height)) })
+/** As large as the picture. Once it is larger than that, all there is: so the buttons move once and not with every click. */
+const space = computed(() => {
+  if (!props.picture) return props.short ? within(0, 0) : most.value
   const { width, height } = props.picture
-  const old = scale.value
-  const { scrollLeft, scrollTop } = room.value
+  const small = within(width * fitting.value, height * fitting.value)
+  return isOver(small) ? most.value : small
+})
+const isOver = (space) => props.picture.width * scale.value > space.width + 1 || props.picture.height * scale.value > space.height + 1
+const canMove = computed(() => Boolean(props.picture) && isOver(space.value))
+
+/** What is at `at`, a place on the screen, stays there. Without one, it is the middle of the picture that shows. */
+async function zoomTo(value, at) {
+  const { width, height } = props.picture
+  const middle = () => {
+    const { left, top } = room.value.getBoundingClientRect()
+    return { x: left + room.value.clientWidth / 2, y: top + room.value.clientHeight / 2 }
+  }
+  const box = () => room.value.firstElementChild.getBoundingClientRect()
+  const [old, from] = [box(), at ?? middle()]
   zoom.value = value && Math.min(MOST / Math.max(width, height), Math.max(0.05, value))
   await nextTick()
-  const part = scale.value / old
-  room.value?.scrollTo((scrollLeft + at.x) * part - at.x, (scrollTop + at.y) * part - at.y)
+  if (!room.value) return
+  const [now, to] = [box(), at ?? middle()]
+  room.value.scrollBy(now.left + ((from.x - old.left) / old.width) * now.width - to.x, now.top + ((from.y - old.top) / old.height) * now.height - to.y)
 }
+/** Between all of it and its own size */
+const turn = () => zoomTo(scale.value === fitting.value ? 1 : 0)
 
 function wheel(event) {
   if (!props.picture || !event.ctrlKey) return
   event.preventDefault()
-  const { x, y } = room.value.getBoundingClientRect()
-  zoomTo(scale.value * (event.deltaY < 0 ? STEP : 1 / STEP), { x: event.clientX - x, y: event.clientY - y })
+  zoomTo(scale.value * (event.deltaY < 0 ? STEP : 1 / STEP), { x: event.clientX, y: event.clientY })
 }
 
 function key(event) {
@@ -71,22 +99,27 @@ const move = ({ clientX, clientY }) => from && room.value.scrollTo(from.x - clie
 <template>
   <!-- What is inside a message hides its buttons, and is not drawn while it is far away. That is not meant for this. -->
   <Teleport to="body">
-    <Dialog class="look" wide :title="name" @close="emit('close')" @keydown="key">
-      <div ref="room" class="room" :class="{ ground: picture }" tabindex="0" autofocus :aria-label="name" @wheel="wheel" @pointerdown="down" @pointermove="move" @pointerup="from = null" @pointercancel="from = null" @dblclick="picture && zoomTo(zoom ? 0 : 1)">
-        <img v-if="picture" :src="picture.url" :alt="name" draggable="false" :style="{ width: `${picture.width * scale}px`, height: `${picture.height * scale}px` }" />
-        <slot v-else />
-      </div>
-      <template #actions>
-        <div v-if="picture" class="zoom">
-          <Button kind="quiet" :icon="ZoomOut" :label="t('zoomOut')" @click="zoomTo(scale / STEP)" />
-          <span class="numbers" role="status">{{ Math.round(scale * 100) }}%</span>
-          <Button kind="quiet" :icon="ZoomIn" :label="t('zoomIn')" @click="zoomTo(scale * STEP)" />
-          <Button kind="quiet" :aria-pressed="!zoom" @click="zoomTo(0)">{{ t('zoomFit') }}</Button>
-          <Button kind="quiet" :aria-pressed="zoom === 1" @click="zoomTo(1)">100%</Button>
-          <span class="caption muted numbers">{{ Math.round(picture.width) }} × {{ Math.round(picture.height) }}</span>
+    <Dialog class="look" :title="name" @close="emit('close')" @keydown="key">
+      <template #whole="{ id }">
+        <header>
+          <div class="title">
+            <h1 :id="id" class="clip" :title="name">{{ name }}</h1>
+            <span v-if="picture" class="caption muted numbers">{{ Math.round(picture.width) }} × {{ Math.round(picture.height) }}</span>
+          </div>
+          <div v-if="picture" class="buttons">
+            <Button kind="quiet" :icon="ZoomOut" :label="t('zoomOut')" @click="zoomTo(scale / STEP)" />
+            <Button kind="quiet" class="numbers percent" aria-live="polite" :title="scale === fitting ? '100%' : t('zoomFit')" @click="turn">{{ Math.round(scale * 100) }}%</Button>
+            <Button kind="quiet" :icon="ZoomIn" :label="t('zoomIn')" @click="zoomTo(scale * STEP)" />
+          </div>
+          <div class="buttons">
+            <slot name="tools" />
+            <Button kind="quiet" :icon="X" :label="t('close')" @click="emit('close')" />
+          </div>
+        </header>
+        <div ref="room" class="room" :class="{ whole: picture && !canMove, move: canMove }" :style="{ width: `${space.width}px`, height: `${space.height}px` }" tabindex="0" autofocus :aria-label="name" @wheel="wheel" @pointerdown="down" @pointermove="move" @pointerup="from = null" @pointercancel="from = null" @dblclick="picture && turn()">
+          <img v-if="picture" :src="picture.url" :alt="name" draggable="false" :style="{ width: `${picture.width * scale}px`, height: `${picture.height * scale}px` }" />
+          <slot v-else />
         </div>
-        <slot name="tools" />
-        <Button :icon="X" @click="emit('close')">{{ t('close') }}</Button>
       </template>
     </Dialog>
   </Teleport>
@@ -94,57 +127,84 @@ const move = ({ clientX, clientY }) => from && room.value.scrollTo(from.x - clie
 
 <style scoped>
 dialog.look {
-  width: calc(100vw - var(--space-32));
+  width: fit-content;
+  overflow: hidden;
+}
+
+/* Its words do not make the window wider than the picture. */
+header {
+  contain: inline-size;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  height: var(--space-48);
+  padding: 0 var(--space-8) 0 var(--space-16);
+}
+
+.title {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+h1 {
+  font: var(--text-heading);
+}
+
+.title > .caption {
+  flex: none;
+}
+
+.buttons {
+  display: flex;
+  flex: none;
+}
+
+/* As wide for "9%" as for "1600%", so that its neighbours stay where they are. */
+.percent {
+  width: var(--space-64);
+  padding: 0;
 }
 
 .room {
-  height: calc(100vh - 224px);
-  min-height: 120px;
-  overflow: auto;
-  border: var(--border-thin) solid var(--color-border);
-  border-radius: var(--radius-8);
   display: grid;
+  overflow: auto;
+  background: var(--color-inset);
 }
 
-/* The buttons need a second line there. */
-@media (max-width: 640px) {
-  .room {
-    height: calc(100vh - 272px);
-  }
+/* Inside, because the window cuts off what is around it. */
+.room:focus-visible {
+  outline-offset: calc(-1 * var(--border-thick));
 }
 
-.ground:active {
+/* A part of a pixel too much would give it scroll bars. */
+.whole {
+  overflow: hidden;
+}
+
+.move {
+  cursor: grab;
+}
+
+.move:active {
   cursor: grabbing;
 }
 
 /* Most pictures without a ground of their own are made for a light page. */
-.ground {
-  background: var(--color-canvas);
-  color-scheme: light;
-  cursor: grab;
-}
-
 img {
   display: block;
   max-width: none;
   margin: auto;
+  background: var(--color-canvas);
+  color-scheme: light;
 }
 
-.zoom {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-4);
-  margin-inline-end: auto;
-}
-
-.zoom > [role='status'] {
-  min-width: var(--space-48);
-  text-align: center;
-}
-
-.zoom > [aria-pressed='true'] {
-  --line: var(--color-accent);
-  background: var(--color-selected);
+/* The name needs the space more. */
+@media (max-width: 480px) {
+  .title > .caption {
+    display: none;
+  }
 }
 </style>

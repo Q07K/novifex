@@ -22,6 +22,8 @@ const props = defineProps({
   draft: { type: Object, required: true },
   submit: { type: Function, required: true },
   place: { type: String, default: '' },
+  /** What the person may want to say. It shows in the empty box, and Tab puts it in. */
+  suggestion: { type: String, default: '' },
   /** The chat is at work, so a message can go out now or afterwards. */
   working: Boolean,
   /** For the list of skills. */
@@ -64,6 +66,15 @@ const error = ref('')
 const left = ref('')
 const over = ref(false)
 const isEmpty = computed(() => !props.draft.text.trim() && !props.draft.pieces.length)
+
+/** The suggestion while it shows. */
+const offered = computed(() => (props.draft.text || props.draft.pieces.length || busy.value || over.value ? '' : props.suggestion))
+async function take() {
+  props.draft.text = offered.value
+  await nextTick()
+  area.value.focus()
+  area.value.setSelectionRange(props.draft.text.length, props.draft.text.length)
+}
 
 // Pictures
 /** They are made smaller first. A message that is sent in the meantime waits for them. */
@@ -194,6 +205,7 @@ function key(event) {
     else return
     return event.preventDefault()
   }
+  if (event.key === 'Tab' && offered.value && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) return (event.preventDefault(), take())
   if (event.key !== 'Enter' || event.shiftKey || event.altKey) return
   event.preventDefault()
   // An Enter that is still held down was meant for what had the keyboard before.
@@ -317,8 +329,9 @@ defineExpose({ drag, drop, send: () => send(), focus: () => area.value?.focus() 
           ref="area"
           rows="1"
           :value="draft.text"
-          :placeholder="over ? t('dropHere') : place || t('write')"
+          :placeholder="over ? t('dropHere') : offered || place || t('write')"
           :aria-label="t('message')"
+          :aria-describedby="offered ? `${id}-take` : null"
           :aria-controls="listed && options.length ? `${id}-list` : null"
           :aria-activedescendant="listed && options.length ? `${id}-row-${chosen}` : null"
           @input="draft.text = $event.target.value"
@@ -328,6 +341,7 @@ defineExpose({ drag, drop, send: () => send(), focus: () => area.value?.focus() 
           @paste="paste"
         />
         <div class="send">
+          <Button v-if="offered" kind="quiet" :title="t('take')" tabindex="-1" @click="take"><kbd class="muted" aria-hidden="true">Tab</kbd><span :id="`${id}-take`" class="unseen">{{ t('take') }}</span></Button>
           <slot name="buttons" />
           <template v-if="working && !isEmpty">
             <Button :title="t('afterAbout')" :disabled="busy" @click="send('after')">{{ t('after') }}</Button>

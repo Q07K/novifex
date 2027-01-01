@@ -12,6 +12,8 @@ export const state = reactive({
   chats: {},
   /** Open questions by id, also of chats that are not opened. */
   asks: {},
+  /** What the person may want to say next, by chat, until the chat goes on. */
+  suggestions: {},
   /** Messages for the person that belong to no chat: {id, text, kind, act}, see `notice`. */
   notices: [],
   /** The person's settings: {values, from, problems, used_in, file}. */
@@ -121,11 +123,15 @@ on('chat.card', (card) => {
   for (const gone of late) gone.delete(card.id)
   state.cards[card.id] = card
   if (state.chats[card.id]) state.chats[card.id].card = card
+  if (card.state !== 'idle') delete state.suggestions[card.id]
 })
+// It is told only while the chat rests, and whatever goes on in the chat changes its card first.
+on('chat.suggestion', ({ chat, text }) => (state.suggestions[chat] = text))
 on('chat.removed', ({ chat }) => {
   for (const gone of late) gone.add(chat)
   delete state.cards[chat]
   delete state.chats[chat]
+  delete state.suggestions[chat]
 })
 on('chat.view', show)
 on('chat.item', within((view, { item }) => {

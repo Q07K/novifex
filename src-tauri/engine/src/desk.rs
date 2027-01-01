@@ -11,7 +11,7 @@ use crate::{
     browse, changes, check, clock, design, drafts, evaluate, extend, guest, locked, memory,
     opening, pictures, settings, show,
 };
-use novifex_model::{Probe, Server, Stop, probe};
+use novifex_model::{Kind as ServerKind, Probe, Server, Stop, probe};
 use novifex_rules::context::{self, Limits};
 use novifex_rules::policy::Mode;
 use novifex_rules::record::{About, Chat, GROUPS, Instruction, Kind, Line, Nudge, Parent, Picture};
@@ -34,8 +34,9 @@ const DAY: u64 = 24 * 60 * 60 * 1000;
 #[derive(Clone)]
 pub struct Desk(pub(crate) Arc<Inner>);
 
-/// When a server was asked about a model (address, name), the size of its context and whether it reads pictures.
-type Windows = HashMap<(String, String), (Instant, Option<u32>, Option<bool>)>;
+/// When a server was asked about a model (address, name), the size of its context, whether it reads pictures and what kind
+/// of server it is.
+type Windows = HashMap<(String, String), (Instant, Option<u32>, Option<bool>, ServerKind)>;
 
 pub struct Inner {
     pub home: PathBuf,
@@ -912,7 +913,7 @@ impl Inner {
             End::Failed(why)
         });
         match &end {
-            End::Done => self.title_later(room),
+            End::Done => self.think_ahead(room),
             End::Stopped => room.end(State::Stopped),
             End::Failed(_) => room.end(State::Failed),
         }
@@ -1066,14 +1067,14 @@ impl Inner {
         let key = (server.address.clone(), server.model.clone());
         let known = locked(&self.windows).get(&key).copied();
         let (window, pictures) = match known {
-            Some((at, window, pictures)) if at.elapsed() < FRESH => (window, pictures),
+            Some((at, window, pictures, _)) if at.elapsed() < FRESH => (window, pictures),
             _ => {
                 let found = probe(server, stop).unwrap_or_default();
                 if found.window.is_some() {
                     self.learn(server, &found);
                 }
                 // Ollama tells only while the model is loaded. What it said before is better than a guess.
-                let (window, pictures) = known.map_or((None, None), |(_, w, p)| (w, p));
+                let (window, pictures) = known.map_or((None, None), |(_, w, p, _)| (w, p));
                 (found.window.or(window), found.pictures.or(pictures))
             }
         };
@@ -1083,8 +1084,16 @@ impl Inner {
 
     pub fn learn(&self, server: &Server, found: &Probe) {
         let key = (server.address.clone(), server.model.clone());
-        let known = (Instant::now(), found.window, found.pictures);
+        let known = (Instant::now(), found.window, found.pictures, found.kind);
         locked(&self.windows).insert(key, known);
+    }
+
+    /// Whether the server still knows what it has read of a chat after a request was stopped. Seen with vLLM. llama.cpp
+    /// goes on in another slot and reads the chat again. The others were not tried.
+    pub fn remembers(&self, server: &Server) -> bool {
+        let key = (server.address.clone(), server.model.clone());
+        let known = locked(&self.windows).get(&key).copied();
+        known.is_some_and(|(.., kind)| kind == ServerKind::Vllm)
     }
 
     /// A chat with an empty memory that does a piece of work for another chat. It can look but not change anything.

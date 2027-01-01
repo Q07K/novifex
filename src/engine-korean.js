@@ -106,7 +106,7 @@ export const sentences = {
   'The model server of this chat is no longer in your settings, so nothing was sent. Choose another model.': '이 채팅이 쓰던 모델 서버를 지워서 아무것도 보내지 않았습니다. 다른 모델을 고르세요.',
   'The settings could not be saved: {e}': '설정을 저장하지 못했습니다: {e}',
   '"{key}" in your settings is not used, because it has a mistake.': '내 설정의 "{key}" 값이 잘못되어서 쓰지 않습니다. 설정에서 다시 정해 주세요.',
-  '"{key}" in the settings of this project is not used. A project can only make things stricter.': '이 프로젝트 설정의 "{key}" 값은 쓰지 않습니다. 프로젝트 설정은 규칙을 더 엄하게만 바꿀 수 있습니다.',
+  '"{key}" in the settings of this project is not used. A project can only make things stricter.': '이 프로젝트 폴더에 든 설정 파일의 "{key}" 값은 쓰지 않습니다. 폴더의 설정 파일은 규칙을 더 엄하게만 바꿀 수 있습니다.',
 
   // engine/src/memory.rs
   'The note needs a name.': '메모에 이름이 없습니다. 이름을 적어 주세요.',

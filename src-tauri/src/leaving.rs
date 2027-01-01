@@ -47,7 +47,7 @@ struct About {
     height: i32,
     /// The same in pixels of a page.
     room: (f64, f64),
-    /// The upper end of the picture with the tabs, as wide as the picture.
+    /// How high the part with the tabs is, which lies over the page. It is as wide as the picture.
     row: i32,
     /// The words on it.
     sign: (i32, i32),
@@ -59,6 +59,8 @@ struct About {
     hold: (f64, f64),
     /// Where the page of the tab begins in the picture.
     bar: i32,
+    /// What lies on its left, on its right and below it, with its edge.
+    around: i32,
     /// Red, green and blue: of an empty page, of the edge at the mouse and of that of a window.
     ground: (u8, u8, u8),
     edge: (u8, u8, u8),
@@ -271,7 +273,7 @@ mod tests {
 
     fn about(width: i32) -> String {
         serde_json::json!({
-            "width": width, "height": 10, "room": [4, 10], "row": 2, "sign": [3, 1], "pane": null, "head": 1, "hold": [0, 1], "bar": 1,
+            "width": width, "height": 10, "room": [4, 10], "row": 2, "sign": [3, 1], "pane": null, "head": 1, "hold": [0, 1], "bar": 1, "around": 1,
             "ground": [1, 2, 3], "edge": [1, 2, 3], "line": [1, 2, 3], "still": false,
         })
         .to_string()

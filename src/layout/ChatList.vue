@@ -1,14 +1,16 @@
 <script setup>
 // A tree of projects and chats. Only the rows that can be seen are drawn, so a thousand chats cost as little as ten.
 // The keyboard stays on the list itself and `current` moves, because rows come and go.
-import { Bot, ChevronRight, Ellipsis, GitBranch, GitFork, MessageCircleQuestionMark, Pencil, Pin, PinOff, Plus, Trash2 } from '../ui/icons.js'
-import { computed, onMounted, onUnmounted, ref, useId, useTemplateRef, watch } from 'vue'
+import { ArrowDownAZ, Bot, ChevronRight, Ellipsis, GitBranch, GitFork, MessageCircleQuestionMark, Pin, PinOff, Plus, Settings, Trash2 } from '../ui/icons.js'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
 import { titleFromEngine } from '../engine-words.js'
 import { tint } from '../projects/colours.js'
-import { changeLook } from '../projects/projects.js'
+import { orderWith, stepped } from '../projects/order.js'
+import { arrange, byName, ordered, pin } from '../projects/projects.js'
 import { attempt, state } from '../store.js'
 import Button from '../ui/Button.vue'
 import { words } from '../words.js'
+import { startMove } from './arrange.js'
 import { ended } from './attention.js'
 import { startDrag } from './drag.js'
 import { layout, open, openAside, tabOf } from './layout.js'
@@ -23,12 +25,14 @@ const props = defineProps({
   label: { type: String, required: true },
   /** Without projects. */
   flat: Boolean,
+  /** The person can put the projects in another order. Not while only some of them are shown. */
+  movable: Boolean,
 })
 const emit = defineEmits(['fold'])
 
 const t = words({
-  en: { more: 'More', menu: 'Menu of {name}', start: 'New chat in {name}', pinned: 'Pinned', pin: 'Pin the project', unpin: 'Unpin the project', edit: 'Edit the project', removeProject: 'Delete the project', open: 'Open', side: 'Open to the side', window: 'Open in a new window', rename: 'Rename', remove: 'Remove', copy: 'in a separate copy', fork: 'Fork', forkOf: 'Fork of: {title}' },
-  ko: { more: '더 보기', menu: '{name} 메뉴', start: '{name}에서 새 채팅', pinned: '고정함', pin: '프로젝트 고정', unpin: '프로젝트 고정 풀기', edit: '프로젝트 편집', removeProject: '프로젝트 삭제', open: '열기', side: '옆에 열기', window: '새 창에서 열기', rename: '이름 바꾸기', remove: '지우기', copy: '워크트리에서 작업', fork: '포크', forkOf: '갈라 나온 채팅: {title}' },
+  en: { more: 'More', menu: 'Menu of {name}', start: 'New chat in {name}', pinned: 'Pinned', pin: 'Pin the project', unpin: 'Unpin the project', edit: 'Project settings', byName: 'Sort projects by name', removeProject: 'Delete the project', open: 'Open', side: 'Open to the side', window: 'Open in a new window', rename: 'Rename', remove: 'Remove', copy: 'in a separate copy', fork: 'Fork', forkOf: 'Fork of: {title}' },
+  ko: { more: '더 보기', menu: '{name} 메뉴', start: '{name}에서 새 채팅', pinned: '고정함', pin: '프로젝트 고정', unpin: '프로젝트 고정 풀기', edit: '프로젝트 설정', byName: '이름순으로 정렬', removeProject: '프로젝트 삭제', open: '열기', side: '옆에 열기', window: '새 창에서 열기', rename: '이름 바꾸기', remove: '지우기', copy: '워크트리에서 작업', fork: '포크', forkOf: '갈라 나온 채팅: {title}' },
 })
 
 const HIGH = 32
@@ -71,8 +75,9 @@ const ofChat = (card) => [
   { label: t('remove'), keys: 'Delete', danger: true, run: () => (layout.dialog = { name: 'remove', chat: card.id }) },
 ]
 const ofProject = ({ folder, pinned }) => [
-  { label: t(pinned ? 'unpin' : 'pin'), icon: pinned ? PinOff : Pin, run: () => attempt(() => changeLook(folder, { pinned: !pinned })) },
-  { label: t('edit'), icon: Pencil, run: () => (layout.dialog = { name: 'project', folder }) },
+  { label: t(pinned ? 'unpin' : 'pin'), icon: pinned ? PinOff : Pin, run: () => attempt(() => pin(folder, !pinned)) },
+  { label: t('edit'), icon: Settings, run: () => (layout.dialog = { name: 'project', folder }) },
+  ...(ordered.value ? [{ label: t('byName'), icon: ArrowDownAZ, run: () => attempt(byName) }] : []),
   null,
   { label: t('removeProject'), icon: Trash2, danger: true, run: () => (layout.dialog = { name: 'removeProject', folder }) },
 ]
@@ -87,6 +92,11 @@ function press(event) {
   // On a button of a row, Enter presses the button. With the other keys the keyboard goes back to the list.
   if (event.key === 'Enter' && event.target !== list.value) return
   const row = props.rows[place.value]
+  if (event.altKey && ['ArrowUp', 'ArrowDown'].includes(event.key)) {
+    event.preventDefault()
+    if (props.movable && row?.kind === 'folder') step(row, event.key === 'ArrowUp' ? -1 : 1)
+    return list.value.focus()
+  }
   const page = Math.floor(height.value / HIGH) - 1
   const moves = { ArrowDown: place.value + 1, ArrowUp: place.value - 1, Home: 0, End: props.rows.length, PageDown: place.value + page, PageUp: place.value - page }
   if (event.key in moves && !event.ctrlKey) go(moves[event.key])
@@ -104,6 +114,24 @@ function press(event) {
   list.value.focus()
 }
 
+/** While a project is dragged: { folder, place }, see arrange.js. */
+const moved = shallowRef(null)
+let stop = () => {}
+onUnmounted(() => stop())
+const move = (event, { folder }) => (stop = startMove(event, {
+  list: list.value,
+  high: HIGH,
+  rows: () => props.rows,
+  folder,
+  show: (now) => (moved.value = now && { folder, ...now }),
+  drop: ({ before }) => attempt(() => arrange(() => orderWith(props.rows, folder, before))),
+}))
+const step = ({ id, folder }, by) => attempt(async () => {
+  await arrange(() => stepped(props.rows, folder, by))
+  await nextTick()
+  if (current.value === id) go(place.value)
+})
+
 /** The key for the menu goes to the list, not to the row. */
 function rowMenu(event) {
   const row = props.rows[place.value]
@@ -114,6 +142,7 @@ function rowMenu(event) {
 function down(event, row) {
   current.value = row.id
   if (row.kind === 'chat') startDrag(event, { pane: 'chat', chat: row.id })
+  else if (props.movable && !event.target.closest('button')) move(event, row)
 }
 
 // The list says how a chat stands with a dot alone. Its colour is that of the state, a ring asks for nothing, and it blinks
@@ -141,6 +170,7 @@ function lookFor(row) {
     :id="flat ? null : 'chats'"
     ref="list"
     class="list"
+    :class="{ moving: moved }"
     role="tree"
     tabindex="0"
     :aria-label="label"
@@ -157,7 +187,7 @@ function lookFor(row) {
         :data-row="flat ? null : row.id"
         :key="row.id"
         class="row"
-        :class="[row.kind, { current: row.id === current, under: row.level === 3, flat, bare: row.card && !KIND[row.card.kind] }]"
+        :class="[row.kind, { current: row.id === current, under: row.level === 3, flat, held: moved && row.folder === moved.folder, bare: row.card && !KIND[row.card.kind] }]"
         :style="[{ transform: `translateY(${n * HIGH}px)` }, row.kind === 'folder' && tint(row.colour)]"
         role="treeitem"
         :aria-label="look.says"
@@ -194,6 +224,7 @@ function lookFor(row) {
           <Button class="act" kind="quiet" size="small" tabindex="-1" :icon="Ellipsis" :label="t('more')" @pointerdown.stop @click="showMenu($event, row)" />
         </template>
       </div>
+      <div v-if="moved?.place" class="drop" aria-hidden="true" :style="{ top: `clamp(0px, ${moved.place.row * HIGH - 1}px, 100% - 2px)` }" />
     </div>
   </div>
 </template>
@@ -235,6 +266,25 @@ function lookFor(row) {
 /* Without an icon, a title starts where the name of its folder does. */
 .chat.bare:not(.flat, .under) {
   padding-inline-start: var(--space-32);
+}
+
+.moving,
+.moving * {
+  cursor: grabbing;
+}
+
+.held {
+  opacity: 0.5;
+}
+
+/* Where the dragged project will go. As thin and round as the bar between tabs. */
+.drop {
+  position: absolute;
+  inset-inline: var(--space-8);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--color-accent);
+  pointer-events: none;
 }
 
 /* The name and each button beside it have a ground of their own. */

@@ -1,12 +1,65 @@
 /*
- * The bar below the tabs. The colour of the shown tab, `--tint`, spreads from where that tab is (see layout/spread.js): to each
- * side of its middle 0.96 of its width and 72px more, and it is gone at the foot of the bar. No line lies above or below.
+ * The bar below the tabs. In the pane in use, the colour of the shown tab, `--tint`, spreads from where that tab is (see
+ * layout/spread.js): to each side of its middle 0.96 of its width and 72px more, and it is gone at the foot of the bar. No line lies
+ * above or below. In the other panes the colour stays in the tab, see TabBar.vue.
  */
 .spread {
+  position: relative;
+  isolation: isolate;
+  background: var(--color-canvas);
+}
+
+/*
+ * The colour, and for a moment what is left of the tab before in the same bar. Both begin far outside, so that they can grow from the tab
+ * without an end to see. A mask fades them: ground painted over one of them would hide the other.
+ */
+.spread::before,
+.spread::after {
+  --x: var(--shown-x, -9999px);
   --reach: calc(var(--shown-w, 0px) * 1.92 + 144px);
-  background:
-    linear-gradient(transparent 12px, var(--color-canvas) 48px),
-    linear-gradient(90deg, transparent, var(--tint) calc(24% + 37.5px), var(--tint) calc(76% - 37.5px), transparent) no-repeat
-      calc(var(--shown-x, -9999px) - var(--reach) / 2) 0 / var(--reach) 48px,
-    var(--color-canvas);
+  content: '';
+  position: absolute;
+  inset: 0 -1000px auto;
+  z-index: -1;
+  height: 48px;
+  background: linear-gradient(90deg, transparent, var(--tint) calc(24% + 37.5px), var(--tint) calc(76% - 37.5px), transparent) no-repeat
+    calc(1000px + var(--x) - var(--reach) / 2) 0 / var(--reach) 48px;
+  mask-image: linear-gradient(black 12px, transparent 48px);
+  transform-origin: calc(1000px + var(--x)) 0;
+  pointer-events: none;
+}
+
+.spread::after {
+  --shown-x: var(--old-x);
+  --shown-w: var(--old-w);
+  --tint: var(--old-tint);
+}
+
+.idle .spread::before,
+.spread::after {
+  opacity: 0;
+}
+
+/*
+ * When its tab comes into use, or when a page is there at last, the colour runs down from the tab. The foot of the tab has it first, see
+ * TabBar.vue. How it leaves is in spread.js.
+ */
+.spread::before {
+  animation: pour calc(0.8 * var(--duration-normal)) calc(0.2 * var(--duration-normal)) var(--ease-out) backwards;
+}
+
+.idle .spread::before {
+  animation: none;
+}
+
+@keyframes pour {
+  from {
+    scale: 0.8 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spread::before {
+    animation: none;
+  }
 }

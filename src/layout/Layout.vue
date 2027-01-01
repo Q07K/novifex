@@ -3,6 +3,7 @@
 // Every page of a tab is a child of one box and only gets a place in it. A page that moved to another part of the
 // document would load again, so splitting, joining and moving tabs only changes places.
 import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
+import { tintOf } from '../projects/projects.js'
 import { state } from '../store.js'
 import { words } from '../words.js'
 import ContextMenu from './ContextMenu.vue'
@@ -14,8 +15,9 @@ import { HOLDER } from './keyboard.js'
 import Keys from './Keys.vue'
 import { picture } from './leaving.js'
 import './keys.js'
-import { BAR, layout, listOpen, seen, shown, side, used } from './layout.js'
+import { BAR, GAP, layout, listOpen, pageOf, seen, shown, side, tabOf, used } from './layout.js'
 import Side from './Side.vue'
+import { drain } from './spread.js'
 import Start from './Start.vue'
 import Switcher from './Switcher.vue'
 import TabBar from './TabBar.vue'
@@ -47,16 +49,17 @@ const sideWidth = computed(() => inside(side.width, NARROWEST, Math.min(WIDEST, 
 
 const pixels = ({ x, y, w, h }) => ({ left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` })
 
-/** 1 where a pane has a neighbour on its right or below, and 0 at the edge of the window. */
-const [toRight, toBottom] = [({ x, w }) => Number(x + w < layout.size.w), ({ y, h }) => Number(y + h < layout.size.h)]
-/**
- * The page of a pane with its edge. On the left, the edge lies around the page. Above, it lies just below the row of tabs, as far
- * below a tab as the button for the list stands beside it. The last line of pixels on the right and
- * below is the edge to the neighbour, so two pages share one. What lies outside of the window is not seen.
- */
-const pageOf = ({ x, y, w, h }) => pixels({ x: x - 1, y: y + BAR, w: w + 2 - toRight({ x, w }), h: h - BAR + 1 - toBottom({ y, h }) })
-/** What a tab gets of it: all but that line. The page of a browser pane would cover it. */
-const boxes = computed(() => new Map([...seen.value].map(([id, box]) => [id, { ...box, w: box.w - toRight(box), h: box.h - toBottom(box) }])))
+/** What a tab gets of the page: all but its edge. The page of a browser pane would cover it. */
+function insideOf(pane) {
+  const { x, y, w, h } = pageOf(pane)
+  return { x: x + 1, y: y + 1, w: w - 2, h: h - 2 }
+}
+const boxes = computed(() => new Map([...seen.value].map(([id, box]) => [id, insideOf(box)])))
+
+watch(() => layout.active, (to, from) => {
+  const old = tabOf(from)
+  if (old) drain(from, to, seen.value.has(from) ? '' : tintOf(old.at)['--tint'])
+}, { flush: 'post' })
 
 /**
  * The bar in the row of tabs where the dragged ones will go, on the screen: in the middle of the room that TabBar.vue opens there.
@@ -98,13 +101,15 @@ function sizeSide(event) {
   if (step) side.width = inside(sideWidth.value + step, NARROWEST, WIDEST)
 }
 
+/** So far before a fork is the middle of what lies between its pages. Those side by side have the edge of the second one before it. */
+const MIDDLE = { row: GAP / 2 + 1, column: GAP / 2 }
 /** Puts the line of a fork at this many pixels from its start. */
 function cut({ fork, box, from, to }, at) {
   fork.at = inside(at, from, to) / (fork.dir === 'row' ? box.w : box.h)
 }
 const moveLine = (event, line) => follow(event, ({ clientX, clientY }) => {
   const { x, y } = area.value.getBoundingClientRect()
-  cut(line, line.fork.dir === 'row' ? clientX - x - line.box.x : clientY - y - line.box.y)
+  cut(line, line.fork.dir === 'row' ? clientX - x - line.box.x + MIDDLE.row : clientY - y - line.box.y + MIDDLE.column)
 })
 function sizePanes(event, line) {
   const step = stepOf(event)
@@ -112,7 +117,7 @@ function sizePanes(event, line) {
   event.preventDefault()
   cut(line, line.first + step)
 }
-const lineBox = ({ fork: { dir }, box: { x, y, w, h }, first }) => (dir === 'row' ? { x: x + first - 4, y, w: 8, h } : { x, y: y + first - 4, w, h: 8 })
+const lineBox = ({ fork: { dir }, box: { x, y, w, h }, first }) => (dir === 'row' ? { x: x + first - MIDDLE.row - 4, y, w: 8, h } : { x, y: y + first - MIDDLE.column - 4, w, h: 8 })
 
 /** A click or the keyboard in a pane makes it the one in use. A frame inside a page takes the focus without an event. */
 const useTab = (id) => {
@@ -149,15 +154,16 @@ onUnmounted(() => removeEventListener('blur', useFrame))
       </div>
     </template>
     <main id="panes" ref="area">
-      <div v-for="{ leaf, box } in shown.leaves" :key="leaf.id" class="place page" :style="pageOf(box)" />
+      <div v-for="{ leaf, box } in shown.leaves" :key="leaf.id" class="place page" :style="pixels(pageOf(box))" />
       <p v-if="!state.ready && !state.broken" class="starting muted" role="status">{{ t('starting') }}</p>
       <template v-if="state.ready">
-        <TabBar v-for="({ leaf, box }, n) in shown.leaves" :key="leaf.id" class="place" :style="{ ...pixels({ ...box, h: BAR }), 'reading-order': 2 * n }" :pane="leaf" :corner="n === 0" :top="hasFrame && box.y === 0" :end="hasFrame && box.y === 0 && box.x + box.w > layout.size.w - 1" :main="shown.leaves.length > 1 ? leaf.id === used().id : null" @focusin="layout.focus = leaf.id" />
-        <Start v-if="!layout.tabs.length" class="first" />
+        <TabBar v-for="({ leaf, box }, n) in shown.leaves" :key="leaf.id" class="place" :style="{ ...pixels({ ...box, h: BAR }), 'reading-order': 2 * n }" :pane="leaf" :page="insideOf(box).x - box.x" :corner="n === 0" :top="hasFrame && box.y === 0" :end="hasFrame && box.y === 0 && box.x + box.w > layout.size.w - 1" :main="shown.leaves.length > 1 ? leaf.id === used().id : null" @focusin="layout.focus = leaf.id" />
+        <Start v-if="!layout.tabs.length" class="first" :style="pixels(insideOf(shown.leaves[0].box))" />
         <TabView
           v-for="tab in layout.tabs"
           :key="tab.id"
           class="view"
+          :class="{ idle: tab.id !== layout.active }"
           :tab="tab"
           :box="boxes.get(tab.id)"
           :style="{ 'reading-order': 2 * [...seen.keys()].indexOf(tab.id) + 1 }"
@@ -254,25 +260,22 @@ main {
 
 .first {
   position: absolute;
-  inset: 41px 0 0;
 }
 
 /* It is there before anything else, so that nothing flashes while the window starts. */
 .page {
   border: var(--border-thin) solid var(--color-border);
-  border-start-start-radius: 13px;
-  border-start-end-radius: 13px;
+  border-radius: 13px;
   background: var(--color-canvas);
 }
 
 /* Both cut off what lies outside of it. */
 .first,
 .view {
-  border-start-start-radius: var(--radius-12);
-  border-start-end-radius: var(--radius-12);
+  border-radius: var(--radius-12);
 }
 
-/* What can be grabbed is wider than the edge of the page, which the line lies on. It is over the rows of tabs. */
+/* What can be grabbed is wider than what lies between two pages, where the line is. It is over the rows of tabs. */
 .line {
   z-index: 1;
   touch-action: none;
@@ -321,6 +324,7 @@ main {
 .target {
   z-index: 1;
   border: var(--border-thick) solid var(--color-accent);
+  border-radius: var(--radius-12);
   background: color-mix(in srgb, var(--color-accent) 16%, transparent);
   pointer-events: none;
 }

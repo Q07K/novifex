@@ -3,9 +3,10 @@ import { tags } from '../design/source.js'
 
 const DRAWN = { svg: /\.svg$/i, markdown: /\.(md|markdown)$/i, html: /\.html?$/i }
 
-/** "picture", "svg", "markdown", "html", "text", "design" for a file of the canvas, or "other". */
+/** "picture", "media", "svg", "markdown", "html", "text", "design" for a file of the canvas, or "other". */
 export function kindOf({ path, what }) {
   if (what.picture) return 'picture'
+  if (what.media) return 'media'
   if (!what.text) return /\.fig$/i.test(path) ? 'design' : 'other'
   // Half a drawing or half a page shows nothing, or something wrong.
   if (what.text.cut) return 'text'
@@ -28,4 +29,12 @@ export function sizeText(bytes) {
   let n = 0
   while (bytes >= 1024 && n < 3) [bytes, n] = [bytes / 1024, n + 1]
   return `${bytes < 10 && n ? Number(bytes.toFixed(1)) : Math.round(bytes)} ${['B', 'KB', 'MB', 'GB'][n]}`
+}
+
+/** 75 → "1:15", 3675 → "1:01:15" */
+export function timeText(seconds) {
+  const two = (n) => String(n).padStart(2, '0')
+  const [all, hours] = [Math.floor(seconds), Math.floor(seconds / 3600)]
+  const minutes = Math.floor(all / 60) % 60
+  return `${hours ? `${hours}:${two(minutes)}` : minutes}:${two(all % 60)}`
 }

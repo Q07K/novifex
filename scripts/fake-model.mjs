@@ -13,6 +13,7 @@
 //   fail 500 Some words             answers with this status
 //   silent                          never answers
 //   picture                         writes which pictures came with the request
+// It guesses the next message of the person with the same words every time.
 // Any other message gets a sample with a heading, a list, a table and code. After the last step it says "Done."
 import { createServer } from 'node:http'
 import { pathToFileURL } from 'node:url'
@@ -48,6 +49,7 @@ const words = (value) => value.match(/\s*\S+\s*/g) ?? []
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 
 function stepFor(messages) {
+  if (text(messages.at(-1)).includes('Guess the next message of the person')) return { say: '테스트도 돌려 줘' }
   // Reminders of the app come in brackets and are not the person's words.
   const last = messages.findLastIndex((m) => m.role === 'user' && !text(m).startsWith('['))
   const lines = text(messages[last] ?? {}).split('\n').map((line) => line.trim()).filter(Boolean)

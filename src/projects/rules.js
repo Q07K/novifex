@@ -34,17 +34,18 @@ export function folderOf(at, cards) {
 const last = (folder) => folder.split(/[\\/]+/).filter(Boolean).at(-1) ?? folder
 
 /** Without any look. `short` is the name of the folder, and `name` that which the person sees. */
-const plain = (folder, short = last(folder)) => ({ key: keyOf(folder), folder, short, name: short, own: '', colour: '', icon: '', pinned: false, start: {} })
+const plain = (folder, short = last(folder)) => ({ key: keyOf(folder), folder, short, name: short, own: '', colour: '', icon: '', pinned: false, kept: false, place: null, start: {}, suggest: false })
 
 /**
- * Every project by its key: those with a chat, newest first, and those that are pinned. `looks` is `projects` of the settings:
- * key → { folder, name, colour, icon, pinned, start }.
+ * Every project by its key: those with a chat, newest first, and those that are pinned or kept. `looks` is `projects` of the settings:
+ * key → { folder, name, colour, icon, pinned, kept, place, start, suggest }. A project that is `kept` needs no chat to be in the list, and `place` is its
+ * number in the order that the person made.
  */
 export function projectsOf(cards, looks = {}) {
   const all = new Map()
   const add = (folder) => all.has(keyOf(folder)) || all.set(keyOf(folder), folder)
   Object.values(cards).filter(({ kind }) => kind !== 'test').sort((a, b) => b.changed - a.changed).forEach((card) => add(card.copy_of ?? card.folder))
-  for (const { folder, pinned } of Object.values(looks ?? {})) if (pinned === true && typeof folder === 'string') add(folder)
+  for (const { folder, pinned, kept } of Object.values(looks ?? {})) if ((pinned === true || kept === true) && typeof folder === 'string') add(folder)
   const names = namesOf([...all.values()])
   return new Map([...all].map(([key, folder]) => [key, withLook(plain(folder, names[folder]), looks?.[key])]))
 }
@@ -55,19 +56,31 @@ export const projectIn = (folder, all, looks) => all.get(keyOf(folder)) ?? withL
 function withLook(project, look) {
   if (!look) return project
   const own = String(look.name ?? '').trim()
-  return { ...project, own, name: own || project.short, colour: String(look.colour ?? ''), icon: String(look.icon ?? ''), pinned: look.pinned === true, start: look.start ?? {} }
+  return { ...project, own, name: own || project.short, colour: String(look.colour ?? ''), icon: String(look.icon ?? ''), pinned: look.pinned === true, kept: look.kept === true, place: Number.isInteger(look.place) ? look.place : null, start: look.start ?? {}, suggest: look.suggest === true }
 }
 
-/** `projects` of the settings after a change of { name, colour, icon, pinned, start }, or null if nothing is left in it. */
+/** As the list shows them: the pinned ones first. In both groups, those without a place come first, by name, and then the others in their order. */
+export const inOrder = (projects) => projects.sort((a, b) => b.pinned - a.pinned || (a.place ?? -1) - (b.place ?? -1) || a.name.localeCompare(b.name))
+
+/** Whether the person has made an order. */
+export const isOrdered = (looks) => Object.values(looks ?? {}).some(({ place }) => Number.isInteger(place))
+
+/** `projects` of the settings with these folders in this order, or, without any, with all of them by name again. */
+export function placed(looks, folders) {
+  const all = folders.length ? folders.map((folder, place) => [folder, { place }]) : Object.values(looks ?? {}).filter(({ place }) => place !== undefined).map(({ folder }) => [folder, { place: null }])
+  return all.reduce((before, [folder, values]) => looksWith(before, folder, values), looks)
+}
+
+/** `projects` of the settings after a change of { name, colour, icon, pinned, kept, place, start, suggest }, or null if nothing is left in it. The engine reads `suggest`. */
 export function looksWith(looks, folder, values) {
   const key = keyOf(folder)
-  const { name = '', colour = '', icon = '', pinned = false, start } = { ...looks?.[key], ...values }
+  const { name = '', colour = '', icon = '', pinned = false, kept, place, start, suggest } = { ...looks?.[key], ...values }
   const own = Object.keys(start?.extras ?? {}).length
   const begins = { ...(start?.worktree && { worktree: true }), ...(own && { extras: start.extras }) }
-  const look = { folder, name: name.trim().slice(0, LONGEST), colour, icon, pinned, ...(Object.keys(begins).length && { start: begins }) }
+  const look = { folder, name: name.trim().slice(0, LONGEST), colour, icon, pinned, ...(kept && { kept }), ...(Number.isInteger(place) && { place }), ...(Object.keys(begins).length && { start: begins }), ...(suggest && { suggest: true }) }
   const rest = { ...looks }
   delete rest[key]
-  if (look.name || look.colour || look.icon || look.pinned || look.start) rest[key] = look
+  if (look.name || look.colour || look.icon || look.pinned || look.kept || 'place' in look || look.start || look.suggest) rest[key] = look
   return Object.keys(rest).length ? rest : null
 }
 

@@ -239,7 +239,7 @@ const works = computed(() => card.value?.state === 'working')
       </div>
       <div class="main">
         <Viewer v-show="tab === 'preview'" v-if="page" ref="viewer" :key="page.name" :name="`${chat} ${page.name}`" :page="page.text" :title="shown.card.title" :source="base" :findings="shown.findings" :checked="canChange(shown.card.kind)" :from="from" :chat="chat" :folder="folder" :changes="changes" :next="canChange(shown.card.kind) ? last + 1 : 0" @change="keep(base, withChange(base, changes, $event))" @line="goTo" />
-        <Source v-if="tab === 'source'" ref="source" v-model="text" :label="t('source')" @save="mine && save(text)" />
+        <div v-if="tab === 'source'" class="paper"><Source ref="source" v-model="text" :label="t('source')" @save="mine && save(text)" /></div>
       </div>
       <Unsaved v-if="mine" :changes="changes" :next="last + 1" :busy="busy" @back="takeBack" @discard="discard" @save="save(text)" />
     </div>
@@ -318,10 +318,16 @@ const works = computed(() => card.value?.state === 'working')
 }
 
 .main {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   min-height: 0;
 }
 
+.paper {
+  margin: 0 var(--space-16) var(--space-16);
+}
+
 .notes > * {
-  margin: var(--space-8) var(--space-12);
+  margin: var(--space-8) var(--space-16);
 }
 </style>

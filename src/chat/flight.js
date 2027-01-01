@@ -167,7 +167,7 @@ export function land(message, words) {
   move(pane.querySelector(opening ? '.dock' : '.dock .box'), late, { easing: 'linear' })
   move(message.querySelector('.actions'), late, { easing: 'linear' })
   // What says that the model is at work comes when the bubble has landed.
-  if (!working) move(pane.querySelector('.dock .status'), [{ opacity: 0 }, { opacity: 1 }], { delay: time })
+  if (!working) move(pane.querySelector('.thread .at-work'), [{ opacity: 0 }, { opacity: 1 }], { delay: time })
   if (opening) {
     move(pane.querySelector('header'), late, { easing: 'linear' })
     move(cover, [{ opacity: 1 }, { opacity: 0, offset: 0.5 }, { opacity: 0 }], { easing: 'linear', fill: 'both' })

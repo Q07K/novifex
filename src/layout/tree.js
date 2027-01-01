@@ -43,8 +43,8 @@ const dirOf = (side) => (side === 'left' || side === 'right' ? 'row' : 'column')
 /** Whether a leaf of this size can be cut in two. */
 export const roomFor = (side, box, corner = 0) => (dirOf(side) === 'row' ? box.w >= 2 * LEAST.w + corner : box.h >= 2 * LEAST.h)
 
-/** What a chat takes with its margins, and what questions beside it need at least. */
-const [CHAT, ASIDE] = [744, 360]
+/** What a chat takes with its margins and with what lies around its page, and what questions beside it need at least. */
+const [CHAT, ASIDE] = [752, 368]
 /** The share of a pane this wide that a chat keeps when the questions beside it get a pane too, or 0 if it became narrower. */
 export const shareFor = (w) => (w < CHAT + ASIDE ? 0 : 1 - Math.min(w - CHAT, 440) / w)
 

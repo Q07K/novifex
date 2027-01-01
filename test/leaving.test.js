@@ -8,7 +8,7 @@ const stand = {
   'host.js': 'export const hangs = true; export const leavingTake = async () => {}; export const leavingShow = async () => {}; export const leavingDo = async () => {}',
   'icons.js': 'export const [PanelLeft, Plus, X] = [{}, {}, {}]',
   'face.js': 'export const faceOf = () => ({})',
-  'layout.js': 'export const BAR = 40; export const seen = { value: new Map() }',
+  'layout.js': 'export const BAR = 40; export const GAP = 6; export const seen = { value: new Map() }',
   'same.js': 'export const same = (a, b) => a === b',
   'travel.js': 'export const roomOf = () => ({ w: 900, h: 700 })',
 }
@@ -40,5 +40,5 @@ test('the sizes in the picture are those of the page and of the window', async (
   assert.match(bar, new RegExp(`padding: var\\(--space-${top}\\) var\\(--space-12\\) 0;`))
   assert.match(bar, new RegExp(`height: ${high}px;`))
   assert.match(pane, new RegExp(`min-height: ${/HEAD = (\d+)/.exec(picture)[1] - 1}px;`))
-  assert.match(layout, new RegExp(`border-start-start-radius: ${corner}px;`))
+  assert.match(layout, new RegExp(`border-radius: ${corner}px;`))
 })

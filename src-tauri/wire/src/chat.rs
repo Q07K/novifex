@@ -664,6 +664,11 @@ pub enum Event {
         chat: String,
         todo: Vec<Todo>,
     },
+    /// What the person may want to say next. It holds until the chat goes on.
+    Suggestion {
+        chat: String,
+        text: String,
+    },
     Ask(Ask),
     /// Decided, or no longer needed.
     AskGone {

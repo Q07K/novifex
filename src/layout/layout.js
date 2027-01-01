@@ -52,7 +52,7 @@ export const layout = reactive({
 })
 
 /** The list on the left. */
-export const side = first ? kept('novifex-side', { open: true, width: 240, folded: [] }) : reactive({ open: false, width: 240, folded: [] })
+export const side = first ? kept('novifex-side', { open: true, width: 240, folded: [], sort: 'changed', rising: false }) : reactive({ open: false, width: 240, folded: [], sort: 'changed', rising: false })
 export const listOpen = computed({
   get: () => (layout.narrow ? layout.over : side.open),
   set(value) {
@@ -80,6 +80,18 @@ export const shown = computed(() => {
 
 /** The row that a tab stands in on the screen. In a small window, one row has the tabs of all panes. */
 const rowOf = (id) => shown.value.leaves.find(({ leaf: { tabs } }) => tabs.includes(id))?.leaf
+/** What lies between two pages, and between a page and the edge of the window. */
+export const GAP = 6
+/**
+ * The page of a pane with its edge, one pixel wide: a sheet of its own. Above, it begins below the row of tabs. On the left it lies on the
+ * last line of the list or of what the pane before leaves free, and without a list it keeps away from the edge of the window.
+ */
+export function pageOf({ x, y, w, h }) {
+  const left = x || (listOpen.value && !layout.narrow) ? x - 1 : GAP
+  const right = x + w - GAP - Number(x + w < layout.size.w)
+  return { x: left, y: y + BAR, w: right - left, h: h - BAR - GAP }
+}
+
 /** The tabs of a row that are chosen together. The shown one is always one of them. */
 export const chosenIn = (row) => leftOf(row.tabs, row, row.active).chosen
 /** All that goes with a tab, in the order of the row: those that are chosen together with it, or only this one. */

@@ -64,12 +64,11 @@ that you still need and that is not in a file. Be complete but short.]";
 
 /// After results or older parts were removed. The model cannot know from memory whether everything is right.
 const CHECK: &str = "[Before you finish: read {asked} again, line by line.{rule} Check each requirement against the files as they \
-are now; open them instead of relying on memory. Fix whatever is missing or wrong. When everything holds, write a short final answer for the user.]";
+are now; open them instead of relying on memory. Fix whatever is missing or wrong. {end}]";
 
 /// While the model still sees all of its work. Opening everything again took a third of the time and found next to nothing.
 const GLANCE: &str = "[Before you finish: compare your work with {asked} once, point by point, from what you see above.{rule} \
-Do not open files again that you have seen since their last change, and do not repeat checks that passed. If something is missing or wrong, fix it. \
-Then write a short final answer for the user.]";
+Do not open files again that you have seen since their last change, and do not repeat checks that passed. If something is missing or wrong, fix it. {end}]";
 
 /// Goes before a side question, because the chat was copied in the middle of other work.
 pub const SIDE: &str = "[The user has a quick side question. Someone else goes on with the main work, so do not continue it and change nothing. \
@@ -406,7 +405,19 @@ fn last_look(chat: &Chat, text: &str) -> String {
             )
         }
     };
-    text.replace("{rule}", rule).replace("{asked}", &asked)
+    let end = match chat.about().kind {
+        Kind::Agent | Kind::Test => {
+            "Then write your complete final answer again, because only your last reply is passed on."
+        }
+        // Asked for a final answer, a model wrote all of a long one again that the person had just read.
+        Kind::Main | Kind::Fork | Kind::Side => {
+            "The user has already read your last reply, so do not write it again. \
+Say only what you fixed or what was wrong in it. If nothing was, say so in one short sentence."
+        }
+    };
+    text.replace("{rule}", rule)
+        .replace("{end}", end)
+        .replace("{asked}", &asked)
 }
 
 /// Reminders of the list that no item was closed after, since the person last spoke. Other work does not count, or a

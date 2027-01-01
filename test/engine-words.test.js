@@ -21,7 +21,7 @@ const EXCUSED = [
   { file: /^src\/browser\/pipe\.rs$/, texts: ['Google Chrome', 'Microsoft Edge'], why: 'names of programs' },
   { file: /^engine\/src\/opening\.rs$/, why: 'the system prompt' },
   { file: /^rules\/src\/context\.rs$/, texts: ['My comment on it:'], why: 'the mark that src/pieces.js puts before a comment' },
-  { file: /^rules\/src\/(title|todo)\.rs$/, why: 'orders to the model and results of its list' },
+  { file: /^rules\/src\/(suggest|title|todo)\.rs$/, why: 'orders to the model and results of its list' },
   { file: /^engine\/src\/check\.rs$/, why: 'every finding has a name, and the Korean is in src/models/findings.js' },
   { file: /^engine\/src\/evaluate\/tasks/, why: 'every task has a name, and the Korean is in src/models/evaluate-words.js; the rest is for the model' },
   { file: /^engine\/src\/tools\//, not: ['title', 'shown'], why: 'descriptions and results of tools are for the model' },

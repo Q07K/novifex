@@ -21,8 +21,8 @@ const props = defineProps({ folder: { type: String, required: true } })
 const emit = defineEmits(['close'])
 
 const t = words({
-  en: { title: 'Edit the project', name: 'Name', only: 'Only the name in the app changes, not that of the folder.', colour: 'Colour', none: 'No colour', plain: 'None', blue: 'Blue', teal: 'Teal', green: 'Green', yellow: 'Yellow', orange: 'Orange', red: 'Red', pink: 'Pink', purple: 'Purple', icon: 'Icon', folder: 'Folder', code: 'Code', terminal: 'Terminal', globe: 'Web', phone: 'Phone', server: 'Server', database: 'Data', package: 'Package', book: 'Book', flask: 'Experiment', palette: 'Design', wrench: 'Tool', rocket: 'Rocket', cart: 'Shop', work: 'Work', game: 'Game', preview: 'Preview of the tabs', cancel: 'Cancel', save: 'Save', chats: 'New chats', chatsAbout: 'How a new chat in this project begins.', worktree: 'Work in a worktree', worktreeAbout: 'Your files stay as they are until you bring the changes back. Only for Git repositories.', extras: 'Extra tools', extrasAbout: 'More tools make every request longer.', smallModel: 'With a model of small context, browser, terminals and canvas stay off.', helper: 'Sub-agents', browser: 'Browser', panes: 'Terminals and panes', canvas: 'Canvas', design: 'Design' },
-  ko: { title: '프로젝트 편집', name: '이름', only: '앱에 보이는 이름만 바뀌고 폴더 이름은 그대로입니다.', colour: '색', none: '색 없음', plain: '없음', blue: '파랑', teal: '청록', green: '초록', yellow: '노랑', orange: '주황', red: '빨강', pink: '분홍', purple: '보라', icon: '아이콘', folder: '폴더', code: '코드', terminal: '터미널', globe: '웹', phone: '휴대폰', server: '서버', database: '데이터', package: '패키지', book: '책', flask: '실험', palette: '디자인', wrench: '도구', rocket: '로켓', cart: '가게', work: '업무', game: '게임', preview: '탭 미리보기', cancel: '취소', save: '저장', chats: '새 채팅', chatsAbout: '이 프로젝트의 새 채팅은 이렇게 시작합니다.', worktree: '워크트리에서 작업', worktreeAbout: '내가 가져올 때까지 원래 파일은 그대로 있습니다. Git 저장소에서만 됩니다.', extras: '도구 더하기', extrasAbout: '도구가 많으면 요청이 길어집니다.', smallModel: '컨텍스트가 작은 모델에서는 브라우저, 터미널과 화면, 캔버스를 켜지 않습니다.', helper: '서브에이전트', browser: '브라우저', panes: '터미널과 화면', canvas: '캔버스', design: '디자인' },
+  en: { title: 'Project settings', name: 'Name', only: 'Only the name in the app changes, not that of the folder.', colour: 'Colour', none: 'No colour', plain: 'None', blue: 'Blue', teal: 'Teal', green: 'Green', yellow: 'Yellow', orange: 'Orange', red: 'Red', pink: 'Pink', purple: 'Purple', icon: 'Icon', folder: 'Folder', code: 'Code', terminal: 'Terminal', globe: 'Web', phone: 'Phone', server: 'Server', database: 'Data', package: 'Package', book: 'Book', flask: 'Experiment', palette: 'Design', wrench: 'Tool', rocket: 'Rocket', cart: 'Shop', work: 'Work', game: 'Game', preview: 'Preview of the tabs', cancel: 'Cancel', save: 'Save', chats: 'New chats', chatsAbout: 'How a new chat in this project begins.', worktree: 'Work in a worktree', worktreeAbout: 'Your files stay as they are until you bring the changes back. Only for Git repositories.', extras: 'Extra tools', extrasAbout: 'More tools make every request longer.', smallModel: 'With a model of small context, browser, terminals and canvas stay off.', helper: 'Sub-agents', browser: 'Browser', panes: 'Terminals and panes', canvas: 'Canvas', design: 'Design', all: 'All chats', suggest: 'Suggest the next message', suggestAbout: 'After a reply, what you may want to say next appears faintly in the message box. Tab puts it in. It takes one more request to the model for each reply.' },
+  ko: { title: '프로젝트 설정', name: '이름', only: '앱에 보이는 이름만 바뀌고 폴더 이름은 그대로입니다.', colour: '색', none: '색 없음', plain: '없음', blue: '파랑', teal: '청록', green: '초록', yellow: '노랑', orange: '주황', red: '빨강', pink: '분홍', purple: '보라', icon: '아이콘', folder: '폴더', code: '코드', terminal: '터미널', globe: '웹', phone: '휴대폰', server: '서버', database: '데이터', package: '패키지', book: '책', flask: '실험', palette: '디자인', wrench: '도구', rocket: '로켓', cart: '가게', work: '업무', game: '게임', preview: '탭 미리보기', cancel: '취소', save: '저장', chats: '새 채팅', chatsAbout: '이 프로젝트의 새 채팅은 이렇게 시작합니다.', worktree: '워크트리에서 작업', worktreeAbout: '내가 가져올 때까지 원래 파일은 그대로 있습니다. Git 저장소에서만 됩니다.', extras: '도구 더하기', extrasAbout: '도구가 많으면 요청이 길어집니다.', smallModel: '컨텍스트가 작은 모델에서는 브라우저, 터미널과 화면, 캔버스를 켜지 않습니다.', helper: '서브에이전트', browser: '브라우저', panes: '터미널과 화면', canvas: '캔버스', design: '디자인', all: '모든 채팅', suggest: '다음 메시지 제안', suggestAbout: '답이 끝나면 다음에 할 만한 말이 입력칸에 흐리게 뜹니다. Tab을 누르면 입력칸에 들어갑니다. 답마다 모델에 요청을 한 번 더 보냅니다.' },
 })
 
 const project = projectAt(props.folder)
@@ -39,6 +39,8 @@ onMounted(() => input.value.select())
 // How new chats begin.
 const worktree = ref(Boolean(project.start.worktree))
 const extras = ref(shownExtras(project.start))
+// How all of them go on.
+const suggest = ref(project.suggest)
 
 const busy = ref(false)
 const problem = ref('')
@@ -46,7 +48,7 @@ async function save() {
   if (busy.value) return
   busy.value = true
   try {
-    await changeLook(project.folder, { name: nameFrom(name.value, project), colour: colour.value, icon: icon.value, start: startFrom(worktree.value, extras.value) })
+    await changeLook(project.folder, { name: nameFrom(name.value, project), colour: colour.value, icon: icon.value, start: startFrom(worktree.value, extras.value), suggest: suggest.value })
     emit('close')
   } catch (error) {
     // What was chosen is still here for another try.
@@ -107,6 +109,13 @@ async function save() {
           <p class="label">{{ t('extras') }}</p>
           <p class="caption muted" :title="t('smallModel')">{{ t('extrasAbout') }}</p>
           <CheckBox v-for="(on, one) in extras" :key="one" v-model="extras[one]">{{ t(one) }}</CheckBox>
+        </div>
+        <div class="tools">
+          <p class="label">{{ t('all') }}</p>
+          <div>
+            <CheckBox v-model="suggest">{{ t('suggest') }}</CheckBox>
+            <p class="caption muted under">{{ t('suggestAbout') }}</p>
+          </div>
         </div>
       </div>
       <Banner v-if="problem" class="problem" tone="danger" :text="problem" />

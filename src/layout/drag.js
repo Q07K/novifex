@@ -4,7 +4,7 @@ import { computed, reactive, watch } from 'vue'
 import { on } from '../engine.js'
 import { passOn, windowAt } from '../host.js'
 import { attempt } from '../store.js'
-import { allWith, BAR, bring, canSplit, enterTab, homeOf, layout, lead, moveAll, shown, tabOf } from './layout.js'
+import { allWith, BAR, bring, canSplit, enterTab, homeOf, layout, lead, moveAll, pageOf, shown, tabOf } from './layout.js'
 import { leave, picture } from './leaving.js'
 import { give, listen, tearOff } from './travel.js'
 import { leaves } from './tree.js'
@@ -37,7 +37,7 @@ let came = 0
 watch(() => layout.active, () => (came = performance.now()), { flush: 'sync' })
 
 /** The mouse must move this far, or a click with an unsteady hand would be a drag. */
-const START = 6
+export const START = 6
 /** Someone who misses the row of tabs by a little does not want a new window. */
 const EDGE = 40
 /** After this time without a word, whoever drags something over this window from another one is gone. In milliseconds. */
@@ -62,7 +62,7 @@ function targetAt(x, y, moving = []) {
     const before = tabs.find((id) => mouse < at(id).x + at(id).width / 2) ?? ''
     return { row: pane, pane: homeOf(before || tabs.at(-1))?.id ?? pane, before }
   }
-  const inner = { x: box.x, y: box.y + BAR, w: box.w, h: box.h - BAR }
+  const inner = pageOf(box)
   const [right, down] = [(px - inner.x) / inner.w, (py - inner.y) / inner.h]
   const [near, side] = [[right, 'left'], [1 - right, 'right'], [down, 'top'], [1 - down, 'bottom']].sort((a, b) => a[0] - b[0])[0]
   if (near < 0.3 && canSplit(pane, side, moving)) {
@@ -83,7 +83,7 @@ function reset() {
 }
 
 /** The click that follows when the button comes up belongs to the drag. */
-function noClick() {
+export function noClick() {
   const stop = (click) => click.stopPropagation()
   addEventListener('click', stop, { capture: true, once: true })
   setTimeout(() => removeEventListener('click', stop, { capture: true }))

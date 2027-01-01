@@ -416,9 +416,11 @@ header {
   color: var(--color-danger);
 }
 
+/* The page of the browser is a window with sharp corners, which would cover the round ones of the pane. */
 .room {
   position: relative;
   min-height: 0;
+  margin: 0 var(--space-4) var(--space-4);
 }
 
 .over {

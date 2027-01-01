@@ -105,6 +105,19 @@ export function stateOf({ kind, answer, live }, working = true) {
   return ENDS.find(([, end]) => end.test(answer.text))?.[0] ?? 'failed'
 }
 
+/** The part that is at work: the first call without an answer, or the one that the model writes. */
+export const busyIn = (parts, state) => (state === 'running' ? parts.find(({ kind, answer }) => kind === 'call' && !answer) : state === 'writing' ? parts.findLast(({ kind }) => kind === 'asked') : undefined)
+
+/**
+ * Where the talk says that it works, so that it says so once: in the "step" at work, below the "reply" that is written, or
+ * at the "end", where the next words come. "" if it does not work, or waits for the person, whom the question tells.
+ */
+export function workPlace(state, last) {
+  if (!['in_line', 'reading', 'retrying', 'writing', 'running'].includes(state)) return ''
+  if (last?.kind === 'work' && busyIn(last.parts, state)) return 'step'
+  return state === 'writing' && last?.kind === 'reply' && last.live ? 'reply' : 'end'
+}
+
 /** The title of a call. For an action on a page it has only a number or "[…]". The first line of the answer, which is ours, has the name. */
 export function titleIn({ tool, title }, answer) {
   const [, name] = /^[^\n]*\n(?:Clicked|The mouse is over|Typed into|Chose ".*" in|Pressed .* in|Set) [^"\n]*"(.*)"(?: to ".*")?\.\n/.exec(answer?.ok && tool === 'browser_act' ? answer.text : '') ?? []
