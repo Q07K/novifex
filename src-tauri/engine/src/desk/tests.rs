@@ -53,6 +53,20 @@ impl Try {
         started(self.chat(C::Start(start)))
     }
 
+    /// Works on a new message without the checks that a command gets.
+    pub fn work_on(&self, id: &str, text: &str) {
+        let (desk, stop) = (self.desk.inner(), Stop::default());
+        let room = desk.room(id).unwrap();
+        room.begin(stop.clone()).unwrap();
+        let text = text.into();
+        room.add(Line::Said {
+            text,
+            pictures: Vec::new(),
+        })
+        .unwrap();
+        desk.work(&room, stop);
+    }
+
     /// Waits for an event that fits.
     pub fn until<T>(&self, mut pick: impl FnMut(&Event) -> Option<T>) -> T {
         loop {

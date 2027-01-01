@@ -211,6 +211,8 @@ pub fn still_has(chat: &Chat, line: &Line) -> bool {
     chat.live().any(|(n, other)| n >= from && other == line)
 }
 
+pub const KEEPS_RUNNING_OUT: &str = "The model's replies keep running into the length limit.";
+
 /// How often in a row a hook has not let the work end. Work with a tool or a message of the person starts a new count.
 pub fn stops(chat: &Chat) -> usize {
     let (mut count, mut within) = (0, false);
@@ -281,9 +283,8 @@ fn stopped(chat: &Chat) -> Next {
     match chat.last() {
         Line::Cut {
             why: Why::Length, ..
-        } => nudge(chat, Nudge::Length, TOO_LONG.into(), 4).unwrap_or_else(|| {
-            Next::Failed("The model's replies keep running into the length limit.".into())
-        }),
+        } => nudge(chat, Nudge::Length, TOO_LONG.into(), 4)
+            .unwrap_or_else(|| Next::Failed(KEEPS_RUNNING_OUT.into())),
         _ => Next::Stopped,
     }
 }

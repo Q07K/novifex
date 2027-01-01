@@ -913,6 +913,7 @@ impl Inner {
     /// Works on a chat that was begun until it ends.
     fn work(self: &Arc<Self>, room: &Arc<Room>, stop: Stop) -> End {
         self.titles.make_way(&stop);
+        let ending = stop.clone();
         let end = caught(|| self.prepare_and_drive(room, stop)).unwrap_or_else(|why| {
             let reason = why.clone();
             // The person reads it in the chat or, if it cannot be written there, next to it.
@@ -920,6 +921,8 @@ impl Inner {
                 let name = show::name(&room.chat());
                 let text = format!("The work on \"{name}\" has ended: {why}");
                 (self.tell)(Event::Notice { text });
+            } else {
+                self.tell_hooks(room, &why, &ending);
             }
             End::Failed(why)
         });
@@ -929,6 +932,17 @@ impl Inner {
             End::Failed(_) => room.end(State::Failed),
         }
         end
+    }
+
+    /// Of a failure that came before the chat had its model, or that is a mistake of ours.
+    fn tell_hooks(self: &Arc<Self>, room: &Arc<Room>, why: &str, stop: &Stop) {
+        let about = room.about();
+        if about.guest.is_none()
+            && let Ok(folder) = Folder::open(about.folder.as_ref())
+            && let Some(hooks) = Hooks::of(self, room, &folder)
+        {
+            hooks.failed("unknown", why, stop);
+        }
     }
 
     fn prepare_and_drive(self: &Arc<Self>, room: &Arc<Room>, stop: Stop) -> Result<End, String> {

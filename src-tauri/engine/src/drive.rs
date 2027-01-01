@@ -2,7 +2,7 @@
 
 use crate::changes::{By, TOO_LARGE, is_too_large};
 use crate::exec::{Folder, Shell, Writes};
-use crate::hooks::{Checked, Hooks};
+use crate::hooks::{self, Answer, Called, Checked, Hooks, On};
 use crate::room::{Room, said};
 use crate::show;
 use crate::tools::{At, Does, Host, Outcome};
@@ -25,6 +25,9 @@ const TICK: Duration = Duration::from_secs(1);
 
 /// The answer of a call that did not run because of a stop.
 const STOPPED: &str = "[Not run: the user stopped the work.]";
+
+/// The same if something else has ended it.
+const ENDED: &str = "[Not run: the work ended before this.]";
 
 /// All tools of the chat, if it got more of them since the last call.
 pub type MoreTools<'a> = dyn Fn() -> Result<Option<Vec<Box<dyn Does>>>, String> + 'a;
@@ -61,6 +64,16 @@ pub enum End {
     Failed(String),
 }
 
+/// What has ended the work too early.
+enum Ending {
+    /// A hook, so there is nothing that the hooks would have to hear.
+    Hook,
+    /// Something else, in the words of hooks.
+    Kind(&'static str),
+}
+
+const UNKNOWN: Ending = Ending::Kind("unknown");
+
 /// The chat as this model gets it. Pictures that it cannot see must not count as if they took room.
 pub fn seen_by(server: &Server, mut chat: Chat) -> Chat {
     if server.sees == Some(false) {
@@ -78,6 +91,8 @@ impl Work<'_> {
     pub fn drive(mut self) -> Result<End, String> {
         let room = self.room;
         let mut refused = 0;
+        // Where the hooks have let the work end. A message can come just then.
+        let mut ended_at = None;
         loop {
             if self.stop.pressed() {
                 self.close_calls(STOPPED)?;
@@ -90,7 +105,7 @@ impl Work<'_> {
             }
             if let Some(hooks) = &self.hooks {
                 if let Some(why) = hooks.start(&self.limits, &self.stop)? {
-                    return self.fail(why);
+                    return self.fail(why, Ending::Hook);
                 }
                 if self.stop.pressed() {
                     continue;
@@ -101,7 +116,7 @@ impl Work<'_> {
             }
             match (self.moved)() {
                 Some(Ok(to)) => (self.server, self.limits) = to,
-                Some(Err(why)) => return self.fail(why),
+                Some(Err(why)) => return self.fail(why, UNKNOWN),
                 None => {}
             }
             if let Some(tools) = (self.more)()? {
@@ -112,7 +127,7 @@ impl Work<'_> {
                 match hooks.check(&self.limits, &self.stop)? {
                     Checked::Nothing => {}
                     Checked::More => continue,
-                    Checked::End(why) => return self.fail(why),
+                    Checked::End(why) => return self.fail(why, Ending::Hook),
                 }
             }
             match next {
@@ -127,7 +142,7 @@ impl Work<'_> {
                     }
                     Sent::TooLong => refused += 1,
                     Sent::Stopped => {}
-                    Sent::Failed(why) => return self.fail(why),
+                    Sent::Failed(why, kind) => return self.fail(why, Ending::Kind(kind)),
                 },
                 Next::Sum {
                     request,
@@ -152,12 +167,12 @@ impl Work<'_> {
                             if let Some(hooks) = &self.hooks
                                 && let Some(why) = hooks.start_anew(&self.limits, &self.stop)?
                             {
-                                return self.fail(why);
+                                return self.fail(why, Ending::Hook);
                             }
                         }
                         Sent::TooLong => refused += 1,
                         Sent::Stopped => {}
-                        Sent::Failed(why) => return self.fail(why),
+                        Sent::Failed(why, kind) => return self.fail(why, Ending::Kind(kind)),
                     }
                 }
                 Next::Clear(calls) => {
@@ -165,8 +180,8 @@ impl Work<'_> {
                     refused = 0;
                 }
                 Next::Run(calls) => {
-                    if let Some(why) = self.run(&calls)? {
-                        return self.fail(why);
+                    if let Some((why, ending)) = self.run(&calls)? {
+                        return self.fail(why, ending);
                     }
                 }
                 Next::Lost(calls) => {
@@ -182,6 +197,13 @@ impl Work<'_> {
                 }
                 Next::Nudge(why, text) => drop(room.add(Line::Nudged { why, text })?),
                 Next::Done => {
+                    let here = Some(room.chat().lines().len());
+                    if let Some(hooks) = self.hooks.as_ref().filter(|_| ended_at != here) {
+                        ended_at = here;
+                        if hooks.finished(&self.limits, &self.stop)? || self.stop.pressed() {
+                            continue;
+                        }
+                    }
                     if let Some(message) = room.take_after() {
                         self.say(message)?;
                     } else if room.finish() {
@@ -189,10 +211,19 @@ impl Work<'_> {
                     }
                 }
                 Next::Stopped => return Ok(End::Stopped),
-                Next::Failed(why) | Next::Barred(why) => return self.fail(why),
+                Next::Failed(why) => {
+                    let kind = match &*why {
+                        context::KEEPS_RUNNING_OUT => "max_output_tokens",
+                        why if why.starts_with("The chat no longer fits") => "invalid_request",
+                        _ => "unknown",
+                    };
+                    return self.fail(why, Ending::Kind(kind));
+                }
+                Next::Barred(why) => return self.fail(why, Ending::Hook),
             }
             if refused > REFUSALS {
-                return self.fail("The server keeps refusing the request as too long. Check the size of its context window.".into());
+                let why = "The server keeps refusing the request as too long. Check the size of its context window.";
+                return self.fail(why.into(), Ending::Kind("invalid_request"));
             }
         }
     }
@@ -204,10 +235,10 @@ impl Work<'_> {
         skill.map_or(Ok(()), |line| self.room.add(line).map(drop))
     }
 
-    fn fail(&self, reason: String) -> Result<End, String> {
+    fn fail(&self, reason: String, ending: Ending) -> Result<End, String> {
         let text = self.room.forget_draft();
         if !matches!(self.room.chat().last(), Line::Failed { .. }) {
-            self.close_calls("[Not run: the work ended before this.]")?;
+            self.close_calls(ENDED)?;
             // What the person has read stays, as after a stop.
             if !text.trim().is_empty() {
                 let why = Why::Server;
@@ -216,6 +247,9 @@ impl Work<'_> {
             self.room.add(Line::Failed {
                 reason: reason.clone(),
             })?;
+            if let (Some(hooks), Ending::Kind(kind)) = (&self.hooks, ending) {
+                hooks.failed(kind, &reason, &self.stop);
+            }
         }
         Ok(End::Failed(reason))
     }
@@ -280,17 +314,18 @@ impl Work<'_> {
                     Sent::TooLong
                 }
                 Err(error) => {
-                    let why = error.to_string();
+                    let (why, kind) = (error.to_string(), hooks::kind_of(&error));
                     // The server names the field that it does not take.
                     let is_effort =
                         self.server.effort.is_some() && why.contains("reasoning_effort");
-                    Sent::Failed(if is_effort {
+                    let why = if is_effort {
                         format!(
                             "The model does not take this thinking level. Choose another one. {why}"
                         )
                     } else {
                         why
-                    })
+                    };
+                    Sent::Failed(why, kind)
                 }
             });
         }
@@ -354,7 +389,7 @@ impl Work<'_> {
     }
 
     /// Runs the calls of one reply in order. Returns a reason to end the work.
-    fn run(&self, calls: &[Call]) -> Result<Option<String>, String> {
+    fn run(&self, calls: &[Call]) -> Result<Option<(String, Ending)>, String> {
         let room = self.room;
         let whole = context::reading_room(&self.chat(), &self.limits);
         let mut left = whole;
@@ -362,13 +397,19 @@ impl Work<'_> {
             if self.stop.pressed() {
                 return Ok(None);
             }
-            let mut pictures = Vec::new();
-            let (ok, text) = match self.one(call, left.max(1200), whole, &mut pictures)? {
+            let mut beside = Beside::default();
+            let (ok, text) = match self.one(call, left.max(1200), whole, &mut beside)? {
                 Ok(text) => (true, text),
                 Err(text) => (false, text),
             };
             let (mut text, _) = guard::mask(&text);
-            left = left.saturating_sub(text.len() + context::room_of(&pictures));
+            let Beside {
+                pictures,
+                told,
+                end,
+            } = beside;
+            let words: usize = told.iter().map(length).sum();
+            left = left.saturating_sub(text.len() + words + context::room_of(&pictures));
             let count = repeat::in_a_row(&room.chat(), call, &text);
             if count >= repeat::WARN {
                 text.push_str(&format!("\n[You made this exact call {count} times in a row and the result is the same. Try something else.]"));
@@ -385,22 +426,26 @@ impl Work<'_> {
                 text,
                 pictures,
             })?;
+            for line in told {
+                room.add(line)?;
+            }
+            if let Some(why) = end {
+                return Ok(Some((why, Ending::Hook)));
+            }
             if count >= repeat::STOP {
-                return Ok(Some(
-                    "The model repeats the same step and does not get further.".into(),
-                ));
+                let why = "The model repeats the same step and does not get further.";
+                return Ok(Some((why.into(), UNKNOWN)));
             }
         }
         Ok(None)
     }
 
-    /// Puts into `pictures` what the tool saw.
     fn one(
         &self,
         call: &Call,
         share: usize,
         whole: usize,
-        pictures: &mut Vec<Picture>,
+        beside: &mut Beside,
     ) -> Result<Outcome, String> {
         let Some(tool) = self.tools.iter().find(|t| t.tool().name == call.tool) else {
             let names: Vec<String> = self.tools.iter().map(|t| t.tool().name).collect();
@@ -427,8 +472,37 @@ impl Work<'_> {
             Ok(touches) => touches,
             Err(why) => return Ok(Err(why)),
         };
+        let mut heard = self.hooks.as_ref().map(|hooks| Heard {
+            hooks,
+            called: hooks.called(call, &arguments),
+            ask: None,
+        });
+        if let Some(heard) = &mut heard {
+            let answer = heard.hooks.before(&heard.called, &self.limits, &self.stop);
+            if self.stop.pressed() {
+                return Ok(Err(STOPPED.into()));
+            }
+            beside
+                .told
+                .extend(hooks::lines(On::PreToolUse, answer.told));
+            if let Some(why) = answer.end {
+                beside.end = Some(why);
+                return Ok(Err(ENDED.into()));
+            }
+            if let Some(no) = answer.block {
+                return Ok(Err(blocked(&no)));
+            }
+            heard.ask = answer.ask;
+        }
         let may = self
-            .may(tool.as_ref(), &arguments, &touches, &host)
+            .may(
+                tool.as_ref(),
+                &arguments,
+                &touches,
+                &host,
+                heard.as_ref(),
+                beside,
+            )
             .and_then(|()| self.is_what_it_seemed(&touches));
         if let Err(why) = may {
             return Ok(Err(why));
@@ -469,8 +543,23 @@ impl Work<'_> {
             host: &host,
             touches: &touches,
         };
+        let since = Instant::now();
         let outcome = tool.run(&arguments, &mut at);
-        *pictures = host.seen.take();
+        let took = since.elapsed();
+        beside.pictures = host.seen.take();
+        // Before we look at what has changed, so that what a hook tidies still counts as the work of the chat.
+        if let Some(Heard { hooks, called, .. }) = &heard
+            && !self.stop.pressed()
+        {
+            let on = match outcome {
+                Ok(_) => On::PostToolUse,
+                Err(_) => On::PostToolUseFailure,
+            };
+            let call = (call, &arguments);
+            let answer = hooks.after(called, call, &outcome, took, &self.limits, &self.stop);
+            beside.told.extend(hooks::lines(on, answer.told));
+            beside.end = answer.end;
+        }
         if changes {
             (self.after_change)(if touches.iter().any(runs) {
                 By::Command(host.writes.take())
@@ -488,6 +577,8 @@ impl Work<'_> {
         arguments: &Value,
         touches: &[Touch],
         app: &dyn Host,
+        heard: Option<&Heard>,
+        beside: &mut Beside,
     ) -> Result<(), String> {
         let mode = self.room.mode();
         let mut why = Vec::new();
@@ -505,19 +596,48 @@ impl Work<'_> {
                 Judged::Ask(reason) => why.push(reason),
             }
         }
-        if why.is_empty() || mode == Mode::All {
+        let wish = heard.and_then(|heard| heard.ask.as_ref());
+        if let Some((plugin, reason)) = wish {
+            if mode == Mode::Look {
+                return Err(format!(
+                    "[Not run: the hook of {plugin} wants the user to decide, but this chat can only look and does not ask. {reason}]"
+                ));
+            }
+        } else if why.is_empty() || mode == Mode::All {
             return Ok(());
         }
         let question = tool.question(arguments, &self.folder, app)?;
         let (title, detail) = question.clone();
         self.room.set_state(State::Asking);
         let is_note = |t: &Touch| matches!(t, Touch::Note { .. });
-        let same: Vec<String> = touches.iter().map(policy::same).collect();
-        let why = why.join(" ");
-        let answer = self
-            .room
-            .ask(&tool.tool().name, title, detail, why, &same, &self.stop);
-        let (verdict, note) = answer.ok_or(STOPPED)?;
+        let mut same: Vec<String> = touches.iter().map(policy::same).collect();
+        let mut why = why.join(" ");
+        if let Some((plugin, reason)) = wish {
+            // A yes for always would not be heard the next time.
+            same.clear();
+            why = format!("Asked for by the hook of {plugin}: {reason}");
+        }
+        let ask = |stop: &Stop| {
+            let name = tool.tool().name;
+            self.room.ask(&name, title, detail, why, &same, stop)
+        };
+        let (answer, judged) = match heard.filter(|heard| heard.hooks.has(On::PermissionRequest)) {
+            Some(heard) => self.ask_both(heard, ask),
+            None => (ask(&self.stop), Answer::default()),
+        };
+        beside
+            .told
+            .extend(hooks::lines(On::PermissionRequest, judged.told));
+        let Some((verdict, note)) = answer else {
+            if self.stop.pressed() {
+                return Err(STOPPED.into());
+            }
+            beside.end = judged.end;
+            if judged.interrupt {
+                self.stop.press();
+            }
+            return Err(judged.block.as_ref().map_or(ENDED.into(), blocked));
+        };
         // The checkpoint before a change can take seconds. Nobody has to wait for the person any more.
         self.room.set_state(State::Running);
         match verdict {
@@ -529,6 +649,7 @@ impl Work<'_> {
                 Err("[Not run: what this would replace is not the same any more. Send the call again, so that the user sees it.]".into())
             }
             Verdict::Once => Ok(()),
+            Verdict::Always if wish.is_some() => Ok(()),
             Verdict::Always => {
                 // Every note is looked at on its own.
                 let lasting = touches.iter().filter(|t| !is_note(t));
@@ -547,6 +668,30 @@ impl Work<'_> {
 }
 
 impl Work<'_> {
+    /// Asks the person and the hooks at the same time. The first no or the answer of the person counts. What the hooks say
+    /// matters only if the person has not answered.
+    fn ask_both<T>(
+        &self,
+        heard: &Heard,
+        ask: impl FnOnce(&Stop) -> Option<T>,
+    ) -> (Option<T>, Answer) {
+        let (asking, judging) = (self.stop.part(), self.stop.part());
+        let (gone, limits, stop) = (asking.clone(), &self.limits, judging.clone());
+        let (hooks, called) = (heard.hooks, &heard.called);
+        std::thread::scope(|threads| {
+            let judged = threads.spawn(move || {
+                let answer = hooks.while_asking(called, limits, &stop);
+                if answer.block.is_some() || answer.end.is_some() {
+                    gone.press();
+                }
+                answer
+            });
+            let answer = ask(&asking);
+            judging.press();
+            (answer, judged.join().unwrap_or_default())
+        })
+    }
+
     /// Where a path outside really leads can only be found out after the yes. If the person would be asked something else
     /// about that place, the model has to name it.
     fn is_what_it_seemed(&self, touches: &[Touch]) -> Result<(), String> {
@@ -599,7 +744,39 @@ enum Sent {
     Reply(Reply),
     TooLong,
     Stopped,
-    Failed(String),
+    /// Why, and what hooks call it.
+    Failed(String, &'static str),
+}
+
+/// What a call leaves besides its answer.
+#[derive(Default)]
+struct Beside {
+    /// What the tool saw.
+    pictures: Vec<Picture>,
+    /// What hooks say to the model about it.
+    told: Vec<Line>,
+    /// Why a hook wants the work to end.
+    end: Option<String>,
+}
+
+/// A call that hooks hear of.
+struct Heard<'a> {
+    hooks: &'a Hooks<'a>,
+    called: Called,
+    /// The plugin that wants the person to decide, and why.
+    ask: Option<(String, String)>,
+}
+
+/// The answer for the model if a hook has said no.
+fn blocked((plugin, why): &(String, String)) -> String {
+    format!("[Blocked by the hook of {plugin}: {why}]")
+}
+
+fn length(line: &Line) -> usize {
+    match line {
+        Line::Hooked { text, .. } => text.len(),
+        _ => 0,
+    }
 }
 
 /// What a running tool can reach.

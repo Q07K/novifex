@@ -33,6 +33,7 @@ const EXCUSED = [
   { file: /^engine\/src\/show\.rs$/, only: ['refuses_pictures'], why: 'looked for in what a server says' },
   { file: /^model\/src\/chat\.rs$/, texts: ['image input'], why: 'looked for in what the server says' },
   { file: /^engine\/src\/drive\.rs$/, only: ['one'], why: 'the result of a tool' },
+  { file: /^engine\/src\/drive\.rs$/, texts: ['The chat no longer fits'], why: 'looked for in why the work has failed' },
   { file: /^engine\/src\/evaluate\.rs$/, texts: ['Nobody else is here.'], why: 'the result of a tool' },
   { file: /^engine\/src\/evaluate\/used\.rs$/, texts: ['old is not in', 'old appears'], why: 'looked for in results of tools' },
   { file: /^engine\/src\/extend\.rs$/, only: ['chosen'], why: 'tells the model about a skill' },

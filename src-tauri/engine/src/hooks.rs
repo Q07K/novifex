@@ -15,20 +15,25 @@ use crate::desk::Inner;
 use crate::exec::Folder;
 use crate::room::{Begins, Room};
 use crate::{extend, locked};
-use answer::Answer;
+pub use answer::Answer;
 use input::Who;
-use novifex_model::Stop;
+use novifex_model::{Error, Stop};
 use novifex_rules::context::{self, Limits};
-use novifex_rules::record::{Chat, Kind, Line};
+use novifex_rules::guard;
+use novifex_rules::record::{Call, Chat, Kind, Line};
 use novifex_wire::Event;
 use program::{Around, Waited};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use transcript::Transcript;
 
 /// Hooks at these times hear what the person says before the model does.
 const OF_MESSAGES: [On; 2] = [On::UserPromptExpansion, On::UserPromptSubmit];
+
+/// How often in a row they may keep the work from ending.
+const MOST_STOPS: usize = 8;
 
 /// Where the hooks of a plugin keep what they want to find again.
 pub fn data(home: &Path, plugin: &str) -> PathBuf {
@@ -64,6 +69,13 @@ pub struct Hooks<'a> {
     all: Vec<Hook>,
     who: Who,
     transcript: Mutex<Transcript>,
+}
+
+/// A call in the words of hooks.
+pub struct Called {
+    name: String,
+    input: Value,
+    id: String,
 }
 
 /// What came of the messages that no hook had seen.
@@ -109,6 +121,20 @@ impl<'a> Hooks<'a> {
         limits: &Limits,
         stop: &Stop,
     ) -> Answer {
+        let mut answer = self.ask(on, what, more, call, stop);
+        answer.shorten(on, limits.usable() / 4);
+        self.tell(&answer);
+        answer
+    }
+
+    fn ask(
+        &self,
+        on: On,
+        what: &str,
+        more: Value,
+        call: Option<(&str, &Value)>,
+        stop: &Stop,
+    ) -> Answer {
         let root = self.folder.root();
         let fits = |hook: &&Hook| {
             hook.on == on
@@ -145,10 +171,117 @@ impl<'a> Hooks<'a> {
             let ended = running.into_iter().map(|t| t.join().unwrap_or_default());
             ended.collect()
         });
-        let mut answer = answer::together(all);
-        answer.shorten(on, limits.usable() / 4);
-        self.tell(&answer);
-        answer
+        answer::together(all)
+    }
+
+    pub fn called(&self, call: &Call, arguments: &Value) -> Called {
+        let (name, input) = input::tool(&call.tool, arguments, self.folder, &self.desk.shell);
+        let id = input::call_id(self.who.own(), call.id);
+        Called { name, input, id }
+    }
+
+    /// Before a call runs.
+    pub fn before(&self, called: &Called, limits: &Limits, stop: &Stop) -> Answer {
+        self.of_tool(On::PreToolUse, called, json!({}), limits, stop)
+    }
+
+    /// While the person is asked about a call.
+    pub fn while_asking(&self, called: &Called, limits: &Limits, stop: &Stop) -> Answer {
+        self.of_tool(On::PermissionRequest, called, json!({}), limits, stop)
+    }
+
+    /// After a call has run.
+    pub fn after(
+        &self,
+        called: &Called,
+        (call, arguments): (&Call, &Value),
+        outcome: &Result<String, String>,
+        took: Duration,
+        limits: &Limits,
+        stop: &Stop,
+    ) -> Answer {
+        let took = took.as_millis() as u64;
+        let (on, more) = match outcome {
+            Ok(text) => {
+                let text = guard::mask(text).0;
+                let response = input::response(&call.tool, arguments, &text, self.folder);
+                let more = json!({"tool_response": response, "duration_ms": took});
+                (On::PostToolUse, more)
+            }
+            Err(text) => {
+                let error = input::error(&call.tool, &guard::mask(text).0);
+                // Nothing is asked after a stop.
+                let more = json!({"error": error, "is_interrupt": false, "duration_ms": took});
+                (On::PostToolUseFailure, more)
+            }
+        };
+        self.of_tool(on, called, more, limits, stop)
+    }
+
+    fn of_tool(
+        &self,
+        on: On,
+        called: &Called,
+        mut more: Value,
+        limits: &Limits,
+        stop: &Stop,
+    ) -> Answer {
+        more["tool_name"] = called.name.clone().into();
+        more["tool_input"] = called.input.clone();
+        if on != On::PermissionRequest {
+            more["tool_use_id"] = called.id.clone().into();
+        }
+        let call = Some((&*called.name, &called.input));
+        self.fire(on, &called.name, more, call, limits, stop)
+    }
+
+    /// When the model has finished. Says whether the work goes on all the same.
+    pub fn finished(&self, limits: &Limits, stop: &Stop) -> Result<bool, String> {
+        if self.who.agent.is_some() || !self.has(On::Stop) {
+            return Ok(false);
+        }
+        let chat = self.room.chat();
+        let count = context::stops(&chat);
+        let last = chat.live().rev().find_map(|(_, line)| match line {
+            Line::Replied { text, .. } => Some(text.as_str()),
+            _ => None,
+        });
+        let more = json!({
+            "stop_hook_active": count > 0, "last_assistant_message": last.unwrap_or_default(),
+            "background_tasks": [], "session_crons": []
+        });
+        let answer = self.fire(On::Stop, "", more, None, limits, stop);
+        if let Some(why) = answer.end {
+            // There is nothing left to end.
+            (self.desk.tell)(Event::Notice { text: why });
+            return Ok(false);
+        }
+        let told: Vec<_> = answer.told.into_iter().chain(answer.block).collect();
+        if told.is_empty() || stop.pressed() {
+            return Ok(false);
+        }
+        if count >= MOST_STOPS {
+            let text = format!(
+                "Hooks have kept this work from ending {MOST_STOPS} times in a row. It ends now all the same."
+            );
+            (self.desk.tell)(Event::Notice { text });
+            return Ok(false);
+        }
+        for line in lines(On::Stop, told) {
+            self.room.add(line)?;
+        }
+        Ok(true)
+    }
+
+    /// When the work has failed. Nobody reads the answers.
+    pub fn failed(&self, kind: &str, reason: &str, stop: &Stop) {
+        if self.who.agent.is_none() {
+            let more = json!({
+                "error": kind, "error_details": reason, "last_assistant_message": reason
+            });
+            let answer = self.ask(On::StopFailure, kind, more, None, stop);
+            self.tell(&answer);
+        }
     }
 
     /// What they hear. Writes down for them what has happened so far.
@@ -299,8 +432,22 @@ impl<'a> Hooks<'a> {
     }
 }
 
+/// What hooks call this failure.
+pub fn kind_of(error: &Error) -> &'static str {
+    match error {
+        Error::Status { code: 429, .. } => "rate_limit",
+        Error::Status {
+            code: 401 | 403, ..
+        } => "authentication_failed",
+        Error::Status { code: 404, .. } => "model_not_found",
+        Error::Status { code: 400, .. } | Error::TooLong { .. } => "invalid_request",
+        Error::Status { code: 500.., .. } => "server_error",
+        _ => "unknown",
+    }
+}
+
 /// The lines for what hooks say to the model.
-fn lines(on: On, told: Vec<(String, String)>) -> impl Iterator<Item = Line> {
+pub fn lines(on: On, told: Vec<(String, String)>) -> impl Iterator<Item = Line> {
     told.into_iter().map(move |(from, text)| Line::Hooked {
         event: on.name().into(),
         from,

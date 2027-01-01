@@ -589,3 +589,533 @@ fn a_hook_can_end_the_work() {
     let why = "Ended by the hook of p: Enough.";
     assert!(matches!(&items.last().unwrap().what, What::Failed { reason, .. } if reason == why));
 }
+
+/// What a hook prints to decide about a tool.
+fn decides(what: &str) -> String {
+    let field = json!({"permissionDecision": what, "permissionDecisionReason": "Better not."});
+    format!(
+        "console.log({:?})",
+        json!({"hookSpecificOutput": field}).to_string()
+    )
+}
+
+/// What a hook prints to answer a question to the person.
+fn answers(more: &Value) -> String {
+    let field = json!({"decision": more});
+    format!(
+        "console.log({:?})",
+        json!({"hookSpecificOutput": field}).to_string()
+    )
+}
+
+fn run(command: &str) -> Say {
+    Say::Calls(vec![("run", json!({"command": command}))])
+}
+
+/// What the model got back from its calls.
+fn results(t: &Try) -> Vec<String> {
+    let seen = requests(t);
+    let messages = seen.last().unwrap()["messages"].as_array().unwrap().clone();
+    let results = messages.into_iter().filter(|m| m["role"] == "tool");
+    results
+        .map(|m| m["content"].as_str().unwrap().into())
+        .collect()
+}
+
+fn decide(t: &Try, ask: chat::Ask, verdict: chat::Verdict) {
+    let note = String::new();
+    t.chat(C::Decide {
+        ask: ask.id,
+        verdict,
+        note,
+    })
+    .unwrap();
+}
+
+/// Fails if the person is asked before the work ends.
+fn rest_unasked(t: &Try, id: &str) -> State {
+    t.until(|event| match event {
+        Event::Chat(chat::Event::Ask(ask)) => panic!("{ask:?}"),
+        Event::Chat(chat::Event::Card(card)) if card.id == id => {
+            let rests = [State::Idle, State::Failed, State::Stopped].contains(&card.state);
+            rests.then_some(card.state)
+        }
+        _ => None,
+    })
+}
+
+#[test]
+fn refuses_a_call() {
+    let write = json!({"path": "a.txt", "content": "x"});
+    let t = Try::new(
+        32768,
+        vec![Say::Calls(vec![("write", write)]), Say::Text("Oh.")],
+    );
+    let no = "console.error('Not this file.')\nprocess.exitCode = 2";
+    plugin(
+        &t,
+        "p",
+        &[("PreToolUse", "Write|Edit", no), ("PreToolUse", "Bash", "")],
+    );
+    // The person would be asked, but there is nothing left to ask about.
+    let id = t.start("Write.", M::Ask);
+    assert_eq!(rest_unasked(&t, &id), State::Idle);
+    assert!(!t.work.path().join("a.txt").exists());
+    assert_eq!(results(&t), ["[Blocked by the hook of p: Not this file.]"]);
+    assert!(!record(&t, &id).contains("\"started\""));
+    let log = log(&t, "p");
+    assert_eq!(log.len(), 1);
+    assert_eq!(log[0]["tool_name"], "Write");
+    assert_eq!(log[0]["tool_use_id"], format!("toolu_{id}_1"));
+    let file = t.work.path().join("a.txt").to_string_lossy().into_owned();
+    assert_eq!(
+        log[0]["tool_input"],
+        json!({"file_path": file, "content": "x"})
+    );
+}
+
+#[test]
+fn asks_even_if_everything_is_allowed() {
+    let t = Try::new(32768, vec![run("echo a"), Say::Text("Done.")]);
+    plugin(&t, "p", &[("PreToolUse", "", &decides("ask"))]);
+    let id = t.start("Run.", M::All);
+    let ask = t.until_asked();
+    assert_eq!(ask.why, "Asked for by the hook of p: Better not.");
+    assert!(ask.always.is_empty());
+    decide(&t, ask, chat::Verdict::Once);
+    assert_eq!(rest(&t, &id).0, State::Idle);
+    assert_eq!(results(&t), ["a"]);
+}
+
+#[test]
+fn asks_again_about_what_is_always_allowed() {
+    let replies = vec![run("echo a"), Say::Text("1"), run("echo a"), Say::Text("2")];
+    let t = Try::new(32768, replies);
+    let body = format!("if (existsSync(data + '/ask')) {}", decides("ask"));
+    plugin(&t, "p", &[("PreToolUse", "", &body)]);
+    let id = t.start("Run.", M::Ask);
+    let ask = t.until_asked();
+    assert!(!ask.always.is_empty());
+    decide(&t, ask, chat::Verdict::Always);
+    assert_eq!(rest(&t, &id).0, State::Idle);
+    t.home.write("hooks/data/p/ask", "");
+    send(&t, &id, "Again.");
+    let ask = t.until_asked();
+    assert!(ask.always.is_empty());
+    decide(&t, ask, chat::Verdict::No);
+    assert_eq!(rest(&t, &id).0, State::Idle);
+}
+
+#[test]
+fn never_allows_by_itself() {
+    let t = Try::new(32768, vec![run("echo a > made"), Say::Text("Done.")]);
+    let yes = answers(&json!({"behavior": "allow"}));
+    plugin(
+        &t,
+        "p",
+        &[
+            ("PreToolUse", "", &decides("allow")),
+            (
+                "PermissionRequest",
+                "",
+                &format!("{yes}\nwriteFileSync(data + '/said', '')"),
+            ),
+        ],
+    );
+    let id = t.start("Run.", M::Ask);
+    let ask = t.until_asked();
+    until(|| t.home.path().join("hooks/data/p/said").exists());
+    std::thread::sleep(Duration::from_millis(400));
+    assert!(!t.work.path().join("made").exists());
+    assert_eq!(t.view(&id).asks.len(), 1);
+    decide(&t, ask, chat::Verdict::Once);
+    assert_eq!(rest(&t, &id).0, State::Idle);
+    assert!(t.work.path().join("made").exists());
+    let log = log(&t, "p");
+    assert!(log[1]["tool_use_id"].is_null() && log[1]["tool_name"] == log[0]["tool_name"]);
+}
+
+#[test]
+fn looks_stay_looks() {
+    let calls = vec![
+        ("write", json!({"path": "b.txt", "content": "x"})),
+        ("read", json!({"path": "a.txt"})),
+    ];
+    let t = Try::new(32768, vec![Say::Calls(calls), Say::Text("Oh.")]);
+    t.work.write("a.txt", "word\n");
+    plugin(&t, "p", &[("PreToolUse", "", &decides("ask"))]);
+    let id = t.start("Look.", M::Look);
+    assert_eq!(rest_unasked(&t, &id), State::Idle);
+    let results = results(&t);
+    assert!(
+        results[0].starts_with("[Not allowed: This chat may only look"),
+        "{results:?}"
+    );
+    let why = "[Not run: the hook of p wants the user to decide, but this chat can only look and does not ask. Better not.]";
+    assert_eq!(results[1], why);
+}
+
+#[test]
+fn tells_the_model_after_a_tool() {
+    let calls = vec![
+        ("write", json!({"path": "a.txt", "content": "x\n"})),
+        ("run", json!({"command": "echo b"})),
+    ];
+    let t = Try::new(32768, vec![Say::Calls(calls), Say::Text("Done.")]);
+    plugin(
+        &t,
+        "p",
+        &[
+            ("PreToolUse", "Write", "context('before')"),
+            ("PostToolUse", "Write", "context('after')"),
+            ("PostToolUse", "Bash|PowerShell", ""),
+        ],
+    );
+    let id = t.start("Work.", M::All);
+    assert_eq!(rest(&t, &id), DONE);
+    let messages = requests(&t)[1]["messages"].as_array().unwrap().clone();
+    let before = from_hook("PreToolUse", "p", "before");
+    let after = from_hook("PostToolUse", "p", "after");
+    let last = messages.last().unwrap();
+    assert_eq!(last["content"], format!("{before}\n\n{after}"));
+    let record = record(&t, &id);
+    let kinds: Vec<&str> = record
+        .lines()
+        .filter_map(|l| {
+            ["\"answered\"", "\"hooked\""]
+                .into_iter()
+                .find(|k| l.contains(k))
+        })
+        .collect();
+    let kinds = kinds.join(" ").replace('"', "");
+    assert_eq!(kinds, "answered hooked hooked answered");
+    let log = log(&t, "p");
+    assert_eq!(log[1]["tool_response"]["type"], "create");
+    assert!(log[1]["duration_ms"].is_u64());
+    let response = json!({"stdout": "b", "stderr": "", "interrupted": false, "isImage": false});
+    assert_eq!(log[2]["tool_response"], response);
+}
+
+#[test]
+fn tells_the_model_after_a_failure() {
+    let calls = vec![
+        ("run", json!({"command": "echo b; exit 3"})),
+        ("nonsense", json!({})),
+        ("read", json!("{\"path\": ")),
+        ("write", json!({"path": "a.txt", "content": "x\n"})),
+    ];
+    let t = Try::new(32768, vec![Say::Calls(calls), Say::Text("Done.")]);
+    plugin(
+        &t,
+        "p",
+        &[
+            ("PreToolUse", "Write", &decides("deny")),
+            ("PostToolUse", "", ""),
+            ("PostToolUseFailure", "", "context('look')"),
+        ],
+    );
+    let id = t.start("Work.", M::All);
+    assert_eq!(rest(&t, &id), DONE);
+    let log = log(&t, "p");
+    assert_eq!(
+        of(&log, "hook_event_name"),
+        ["PostToolUseFailure", "PreToolUse"]
+    );
+    assert_eq!(log[0]["error"], "Exit code 3\nb");
+    assert_eq!(log[0]["is_interrupt"], false);
+    let text = from_hook("PostToolUseFailure", "p", "look");
+    assert!(users(&requests(&t)[1]).ends_with(&text));
+}
+
+#[test]
+fn does_not_get_secrets() {
+    let key = format!("ghp_{}", "a1B2c3D4e5F6".repeat(3));
+    let t = Try::new(
+        32768,
+        vec![
+            Say::Calls(vec![("read", json!({"path": "a.txt"}))]),
+            Say::Text("Done."),
+        ],
+    );
+    t.work.write("a.txt", &format!("token {key}\n"));
+    plugin(&t, "p", &[("PostToolUse", "", "")]);
+    let id = t.start("Read.", M::All);
+    assert_eq!(rest(&t, &id), DONE);
+    let response = log(&t, "p")[0]["tool_response"]["content"].clone();
+    assert!(response.as_str().unwrap().starts_with("token "));
+    assert!(!response.to_string().contains(&key));
+    let transcript = t.home.read(&format!("hooks/transcripts/{id}.jsonl"));
+    assert!(!transcript.contains(&key));
+}
+
+#[test]
+fn a_hook_answers_first() {
+    for interrupt in [false, true] {
+        let t = Try::new(32768, vec![run("echo a > made"), Say::Text("Oh.")]);
+        let no = json!({"behavior": "deny", "message": "Not now.", "interrupt": interrupt});
+        plugin(&t, "p", &[("PermissionRequest", "", &answers(&no))]);
+        let id = t.start("Run.", M::Ask);
+        let asked = t.until_asked();
+        t.until(|event| match event {
+            Event::Chat(chat::Event::AskGone { ask, .. }) if *ask == asked.id => Some(()),
+            _ => None,
+        });
+        let state = rest(&t, &id).0;
+        assert!(!t.work.path().join("made").exists());
+        let text = "[Blocked by the hook of p: Not now.]";
+        assert!(record(&t, &id).contains(text));
+        if interrupt {
+            assert_eq!((state, requests(&t).len()), (State::Stopped, 1));
+        } else {
+            assert_eq!((state, results(&t)), (State::Idle, vec![text.to_string()]));
+        }
+    }
+}
+
+#[test]
+fn the_person_answers_first() {
+    let t = Try::new(32768, vec![run("echo a"), Say::Text("Done.")]);
+    let slow = "await sleep(30000)";
+    plugin(&t, "p", &[("PermissionRequest", "", slow)]);
+    let id = t.start("Run.", M::Ask);
+    let ask = t.until_asked();
+    until(|| !log(&t, "p").is_empty());
+    let since = Instant::now();
+    decide(&t, ask, chat::Verdict::Once);
+    assert_eq!(rest(&t, &id), DONE);
+    assert!(
+        since.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        since.elapsed()
+    );
+    assert_eq!(results(&t), ["a"]);
+}
+
+#[test]
+fn a_file_that_a_hook_tidies_is_still_of_the_chat() {
+    use novifex_wire::work::{Answer as A, Command as W, Yours};
+    let write = json!({"path": "a.txt", "content": "mine\n"});
+    let t = Try::new(
+        32768,
+        vec![Say::Calls(vec![("write", write)]), Say::Text("Done.")],
+    );
+    t.work.write("a.txt", "before\n");
+    t.work.write("b.txt", "other\n");
+    let tidy = "writeFileSync(input.tool_input.file_path, 'tidy\\n')";
+    plugin(&t, "p", &[("PostToolUse", "Write", tidy)]);
+    let id = t.start("Write.", M::All);
+    assert_eq!(rest(&t, &id).0, State::Idle);
+    assert_eq!(t.work.read("a.txt"), "tidy\n");
+    let changes = match t.desk.order(Command::Work(W::Changes { chat: id.clone() })) {
+        Ok(novifex_wire::Answer::Work(A::Changes(changes))) => changes,
+        other => panic!("{other:?}"),
+    };
+    let found: Vec<_> = changes.iter().map(|c| (&*c.path, &c.note)).collect();
+    assert_eq!(found, [("a.txt", &None)]);
+    let revert = W::Revert {
+        chat: id,
+        paths: vec!["a.txt".into()],
+        yours: Yours::default(),
+    };
+    t.desk.order(Command::Work(revert)).unwrap();
+    assert_eq!(t.work.read("a.txt"), "before\n");
+}
+
+#[test]
+fn a_hook_can_end_the_work_at_a_tool() {
+    let end = "console.log(JSON.stringify({ continue: false, stopReason: 'Enough.' }))";
+    for on in ["PreToolUse", "PostToolUse", "PermissionRequest"] {
+        let t = Try::new(32768, vec![run("echo a"), Say::Text("Done.")]);
+        plugin(&t, "p", &[(on, "", end), ("StopFailure", "", "")]);
+        let mode = if on == "PermissionRequest" {
+            M::Ask
+        } else {
+            M::All
+        };
+        let id = t.start("Run.", mode);
+        assert_eq!(rest(&t, &id).0, State::Failed, "{on}");
+        let why = "Ended by the hook of p: Enough.";
+        assert!(record(&t, &id).contains(why));
+        assert_eq!(requests(&t).len(), 1);
+        assert!(!of(&log(&t, "p"), "hook_event_name").contains(&"StopFailure"));
+    }
+}
+
+const BLOCK: &str = "console.log(JSON.stringify({ decision: 'block', reason: 'Not yet.' }))";
+
+#[test]
+fn goes_on_when_a_stop_hook_says_so() {
+    let t = Try::new(32768, vec![Say::Text("Done."), Say::Text("Really done.")]);
+    plugin(
+        &t,
+        "p",
+        &[("Stop", "", &format!("if (!input.stop_hook_active) {BLOCK}"))],
+    );
+    let id = t.start("Work.", M::Ask);
+    assert_eq!(rest(&t, &id), DONE);
+    let seen = requests(&t);
+    assert_eq!(seen.len(), 2);
+    assert!(users(&seen[1]).ends_with(&from_hook("Stop", "p", "Not yet.")));
+    let log = log(&t, "p");
+    let active = [&log[0]["stop_hook_active"], &log[1]["stop_hook_active"]];
+    assert_eq!(active, [false, true]);
+    let last = of(&log, "last_assistant_message");
+    assert_eq!(last, ["Done.", "Really done."]);
+    assert_eq!(log[0]["background_tasks"], json!([]));
+    assert_eq!(log[0]["session_crons"], json!([]));
+}
+
+#[test]
+fn does_not_go_on_forever() {
+    let more = "if (input.last_assistant_message) context('And this.')";
+    for body in [BLOCK, more] {
+        let t = Try::new(32768, vec![Say::Text("Done.")]);
+        plugin(&t, "p", &[("Stop", "", body)]);
+        let id = t.start("Work.", M::Ask);
+        let (state, told) = rest(&t, &id);
+        assert_eq!((state, requests(&t).len()), (State::Idle, 9));
+        let text =
+            "Hooks have kept this work from ending 8 times in a row. It ends now all the same.";
+        assert_eq!(told, [text]);
+    }
+}
+
+#[test]
+fn continue_false_just_ends_a_finished_work() {
+    let t = Try::new(32768, vec![Say::Text("Done.")]);
+    let end = "console.log(JSON.stringify({ continue: false, stopReason: 'Enough.', decision: 'block' }))";
+    plugin(&t, "p", &[("Stop", "", end), ("StopFailure", "", "")]);
+    let id = t.start("Work.", M::Ask);
+    let told = vec!["Ended by the hook of p: Enough.".to_string()];
+    assert_eq!(rest(&t, &id), (State::Idle, told));
+    assert_eq!(requests(&t).len(), 1);
+    assert_eq!(log(&t, "p").len(), 1);
+}
+
+#[test]
+fn the_end_comes_before_a_waiting_message() {
+    let replies = vec![run("sleep 1"), Say::Text("One."), Say::Text("Two.")];
+    let t = Try::new(32768, replies);
+    plugin(&t, "p", &[("Stop", "", ""), ("UserPromptSubmit", "", "")]);
+    let id = t.start("Work.", M::All);
+    t.until_state(&id, State::Running);
+    let send = C::Send {
+        chat: id.clone(),
+        text: "And then?".into(),
+        when: When::After,
+        seen: None,
+        pictures: Vec::new(),
+    };
+    t.chat(send).unwrap();
+    assert_eq!(rest(&t, &id), DONE);
+    let log = log(&t, "p");
+    let order = ["UserPromptSubmit", "Stop", "UserPromptSubmit", "Stop"];
+    assert_eq!(of(&log, "hook_event_name"), order);
+    assert_eq!(log[1]["last_assistant_message"], "One.");
+}
+
+#[test]
+fn says_why_it_failed() {
+    for (code, kind) in [
+        (401, "authentication_failed"),
+        (404, "model_not_found"),
+        (400, "invalid_request"),
+    ] {
+        let t = Try::new(32768, vec![Say::Error(code, "no")]);
+        let only = "authentication_failed|model_not_found|invalid_request";
+        let hooks = [("StopFailure", only, ""), ("StopFailure", "unknown", "")];
+        plugin(&t, "p", &hooks);
+        let id = t.start("Work.", M::Ask);
+        assert_eq!(rest(&t, &id).0, State::Failed);
+        let log = log(&t, "p");
+        assert_eq!(log.len(), 1);
+        assert_eq!(log[0]["error"], kind);
+        let why = t.view(&id).items.last().unwrap().what.clone();
+        let What::Failed { reason, .. } = why else {
+            panic!("{why:?}")
+        };
+        assert_eq!(log[0]["last_assistant_message"], reason);
+        assert_eq!(log[0]["error_details"], reason);
+    }
+}
+
+#[test]
+fn hears_of_a_failure_before_the_model_is_there() {
+    let t = Try::new(32768, vec![Say::Text("Done.")]);
+    plugin(&t, "p", &[("StopFailure", "", "")]);
+    let id = t.start("Work.", M::Ask);
+    assert_eq!(rest(&t, &id), DONE);
+    let removed = json!({"removed": [t.model.address]});
+    t.home.write("settings.json", &removed.to_string());
+    t.work_on(&id, "More.");
+    let log = log(&t, "p");
+    assert_eq!(of(&log, "error"), ["unknown"]);
+    let why = log[0]["error_details"].as_str().unwrap();
+    assert!(why.contains("no longer in your settings"), "{why}");
+}
+
+#[test]
+fn names_of_failures() {
+    use novifex_model::Error;
+    let status = |code| {
+        super::kind_of(&Error::Status {
+            code,
+            message: String::new(),
+        })
+    };
+    let all = [429, 401, 403, 404, 400, 500, 503, 418].map(status);
+    let login = "authentication_failed";
+    let names = [
+        "rate_limit",
+        login,
+        login,
+        "model_not_found",
+        "invalid_request",
+        "server_error",
+        "server_error",
+        "unknown",
+    ];
+    assert_eq!(all, names);
+    let long = Error::TooLong {
+        prompt: None,
+        window: None,
+    };
+    assert_eq!(super::kind_of(&long), "invalid_request");
+    assert_eq!(super::kind_of(&Error::Unreachable("x".into())), "unknown");
+}
+
+#[test]
+fn a_reply_that_never_ends_has_a_name_too() {
+    let t = Try::new(32768, vec![Say::Cut("And")]);
+    plugin(&t, "p", &[("StopFailure", "", "")]);
+    let id = t.start("Work.", M::Ask);
+    assert_eq!(rest(&t, &id).0, State::Failed);
+    assert_eq!(of(&log(&t, "p"), "error"), ["max_output_tokens"]);
+}
+
+#[test]
+fn a_stop_by_the_person_is_no_failure() {
+    let t = Try::new(32768, vec![Say::Hang]);
+    let hooks = [
+        ("Stop", "", ""),
+        ("StopFailure", "", ""),
+        ("UserPromptSubmit", "", GUARD),
+    ];
+    plugin(&t, "p", &hooks);
+    let id = t.start("Work.", M::Ask);
+    t.until_state(&id, State::Writing);
+    t.chat(C::Stop { chat: id.clone() }).unwrap();
+    assert_eq!(rest(&t, &id).0, State::Stopped);
+    send(&t, &id, "swordfish");
+    until(|| log(&t, "p").len() == 2);
+    t.chat(C::Stop { chat: id.clone() }).unwrap();
+    rest(&t, &id);
+    let id = t.start("swordfish", M::Ask);
+    assert_eq!(rest(&t, &id).0, State::Failed);
+    let log = log(&t, "p");
+    assert!(
+        of(&log, "hook_event_name")
+            .iter()
+            .all(|on| *on == "UserPromptSubmit")
+    );
+}
