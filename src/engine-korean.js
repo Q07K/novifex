@@ -308,7 +308,7 @@ export const sentences = {
   'These skills of the project have changed since you allowed them: {}. The model gets them again when you allow them under Extensions.': '허용한 뒤에 내용이 바뀐 프로젝트 스킬이 있습니다: {0}. "확장"에서 다시 허용하면 모델이 쓸 수 있습니다.',
   'There is no such plugin.': '플러그인을 찾을 수 없습니다. 이미 지웠을 수 있습니다.',
   'There is no such server.': 'MCP 서버를 찾을 수 없습니다. 이미 지웠을 수 있습니다.',
-  'Turn on its plugin first.': '이 서버가 들어 있는 플러그인을 먼저 켜세요.',
+  'Turn on its plugin first.': '플러그인을 먼저 켜세요.',
   '"{kind}" cannot be turned on or off.': '"{kind}" 항목은 켜거나 끌 수 없습니다.',
 
   // engine/src/extend/state.rs
@@ -319,6 +319,18 @@ export const sentences = {
   'Its SKILL.md is far too long.': 'SKILL.md가 너무 깁니다.',
   'Its SKILL.md holds no instructions.': 'SKILL.md에 할 일을 적은 글이 없습니다.',
   'It has no description, so the model cannot know when to use it.': '설명(description)이 없어서 모델이 언제 써야 할지 모릅니다.',
+
+  // engine/src/hooks
+  'There is no list of hooks in its file for them.': '훅을 적는 파일에 훅 목록이 없습니다.',
+  'It needs bash, and there is none on this computer.': '이 훅에는 bash가 필요한데 이 컴퓨터에 없습니다. Git for Windows를 설치하면 생깁니다.',
+  'The hook of {plugin} for {on} failed: {why}': '{plugin} 플러그인의 {on} 훅이 실패했습니다: {why!}',
+  'it ended with exit code {code}': '끝났을 때의 종료 코드가 {code}입니다',
+  'it took longer than {} seconds': '{0}초가 넘게 걸려 끝냈습니다',
+  'Only {MOST} of the {size} characters from the hook of {plugin} for {on} go to the model.': '{plugin} 플러그인의 {on} 훅이 {size}자를 남겼습니다. 모델에게는 {MOST}자까지만 보냅니다.',
+  'A hook of {plugin} wants to change the result of a tool, but Novifex cannot change the result. The model got it as it was.': '{plugin} 플러그인의 훅이 도구의 결과를 바꾸려 했지만 Novifex는 바꿀 수 없습니다. 모델은 원래 결과를 받았습니다.',
+  'The hook wants another input for this tool, but Novifex cannot change the input. So it did not run.': '훅이 도구에 넘길 내용을 바꾸려 했지만 Novifex는 바꿀 수 없어서 도구를 돌리지 않았습니다.',
+  'No reason was given.': '까닭은 알려 주지 않았습니다.',
+  'Hook of {}: {}': '{0} 플러그인의 훅: {1}',
 
   // engine/src/extend/plugin.rs
   '{path} leads out of the plugin.': '{path} 파일은 플러그인 폴더 밖에 있습니다.',

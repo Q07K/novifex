@@ -60,6 +60,8 @@ const EXCUSED = [
   { file: /^engine\/src\/guest\/(claude|codex)\.rs$/, texts: ['Novifex cannot do this.'], why: 'for the other program' },
   { file: /^engine\/src\/guest\/codex\.rs$/, only: ['explain'], why: 'for the other program' },
   { file: /^engine\/src\/exec\/program\.rs$/, texts: ['no input', 'no output', 'no errors'], why: 'cannot happen, because the program was just started with all three' },
+  { file: /^engine\/src\/hooks\/program\.rs$/, texts: ['no input', 'no output', 'no errors'], why: 'cannot happen, because the program was just started with all three' },
+  { file: /^engine\/src\/hooks\/input\.rs$/, why: 'for the hook' },
   { file: /^engine\/src\/exec\/shell\.rs$/, only: ['find', 'name'], why: 'names of programs' },
   { file: /^model\/src\/chat\.rs$/, only: ['refusal'], texts: ['context size', 'context length', 'maximum context', 'context window', 'prompt is too long', 'maximum context length is'], why: 'looked for in what a server says' },
   { file: /^model\/src\/probe\.rs$/, texts: ['LM Studio'], why: 'the name of a program' },
