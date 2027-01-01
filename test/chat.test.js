@@ -387,3 +387,12 @@ test('a chat says in one place that it works', () => {
   // The question tells the person. The others do not work.
   for (const state of ['asking', 'idle', 'stopped', 'failed', 'elsewhere']) assert.equal(workPlace(state, work(open)), '', state)
 })
+
+test('a message that a hook has blocked says so right below it', () => {
+  const said = (line, text) => ({ line, at: line, what: { said: { text } } })
+  const barred = (line, of) => ({ line, at: line, what: { barred: { line: of, reason: 'Blocked by the hook of p: No.' } } })
+  const rows = toRows([said(1, 'a'), said(2, 'b'), barred(3, 1), barred(4, 2)])
+  assert.deepEqual(rows.map(({ key }) => key), ['said-1', 'note-3', 'said-2', 'note-4'])
+  const { kind, what, text } = rows[1]
+  assert.deepEqual({ kind, what, text }, { kind: 'note', what: 'barred', text: 'Blocked by the hook of p: No.' })
+})

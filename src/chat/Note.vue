@@ -1,6 +1,6 @@
 <script setup>
 // Something the app did in this chat, on one line. If there is a text, it opens.
-import { BellRing, ChevronRight, FileWarning, ImageOff, OctagonX, CornerDownRight, Scissors } from '../ui/icons.js'
+import { Ban, BellRing, ChevronRight, FileWarning, ImageOff, OctagonX, CornerDownRight, Scissors } from '../ui/icons.js'
 import { computed, inject } from 'vue'
 import { fromEngine } from '../engine-words.js'
 import Detail from './Detail.vue'
@@ -8,7 +8,7 @@ import { rulesCut, t } from './texts.js'
 
 const props = defineProps({ row: { type: Object, required: true } })
 const chat = inject('chat')
-const icons = { reminded: BellRing, cleared: Scissors, summed: Scissors, hidden: ImageOff, rules_cut: FileWarning, continued: CornerDownRight, failed: OctagonX }
+const icons = { reminded: BellRing, cleared: Scissors, summed: Scissors, hidden: ImageOff, rules_cut: FileWarning, continued: CornerDownRight, failed: OctagonX, barred: Ban }
 /** A failure that was followed by something is only history. */
 const what = computed(() => props.row.what ?? props.row.kind)
 const open = computed(() => chat.opened.has(props.row.key))
@@ -21,7 +21,7 @@ const open = computed(() => chat.opened.has(props.row.key))
       <span>{{ what === 'rules_cut' ? rulesCut(row.values) : t(what === 'failed' ? 'failedOnce' : what, row.values) }}</span>
       <ChevronRight v-if="row.text" class="chevron" :class="{ open }" :size="16" aria-hidden="true" />
     </component>
-    <Detail v-if="open" :text="what === 'failed' ? fromEngine(row.text) : row.text" />
+    <Detail v-if="open" :text="['failed', 'barred'].includes(what) ? fromEngine(row.text) : row.text" />
   </div>
 </template>
 
