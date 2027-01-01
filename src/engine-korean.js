@@ -340,7 +340,7 @@ export const sentences = {
   'Hooks have kept this work from ending {MOST_STOPS} times in a row. It ends now all the same.': '훅이 일을 끝내지 못하게 한 것이 연달아 {MOST_STOPS}번이라 여기서 끝냈습니다.',
   'The hooks for {} say more than there is room for. The model does not get all of it.': '{0} 훅이 남긴 글이 너무 길어서 모델에게는 일부만 보냅니다.',
   'The chat could not be written down for hooks, so they may miss something: {e}': '훅이 읽을 대화 기록을 쓰지 못했습니다. 훅이 놓치는 내용이 있을 수 있습니다: {e!}',
-  'No hook had seen this message yet, so the helper did not get it.': '훅이 아직 확인하지 않은 메시지라서 서브에이전트에게 보내지 않았습니다.',
+  'No hook had seen this message yet, so nobody else got it.': '훅이 아직 확인하지 않은 메시지라서 다른 곳에 보내지 않았습니다.',
   'Hook of {}: {}': '{0} 플러그인의 훅: {1}',
 
   // engine/src/extend/plugin.rs
@@ -685,8 +685,8 @@ function find(lines, text, again) {
 /** Between the items of a list, but not inside of rgb(1, 2, 3). */
 const COMMA = /(, (?![^()]*\))| (?=and \d+ more$))/
 
-/** What stands between two texts: "a.txt (why), b.txt (why)", "a.txt: why", and the end of a line or a sentence. */
-const BETWEEN = [/(?<=\))(, )/, /( \((?=.*\)$)|\)$)/s, /(?<=^(?:(?!: ).)*)(: )/s, /(\n|(?<=[.?]) )/]
+/** What stands between two texts: the end of a line, "a.txt (why), b.txt (why)", "a.txt: why", and the end of a sentence. */
+const BETWEEN = [/(\n)/, /(?<=\))(, )/, /( \((?=.*\)$)|\)$)/s, /(?<=^(?:(?!: ).)*)(: )/s, /((?<=[.?]) )/]
 
 const partByPart = (text, between, translate) => text.split(between).map((part, n) => (n % 2 ? part : translate(part))).join('')
 const itemToKorean = (item) => find(known.items, item, toKorean) ?? item

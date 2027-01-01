@@ -40,6 +40,13 @@ test('there are words for every time and every reason of the engine', () => {
   for (const name of [...times, ...reasons]) assert.equal(words.split(`\n    ${name}: '`).length, 3, `${name} in two languages`)
 })
 
+test('a hook with an if is left out because its time has nothing to do with a tool', () => {
+  const words = readFileSync(new URL('../src/extend/PluginHooks.vue', import.meta.url), 'utf8')
+  const [en, ko] = [...words.matchAll(/\n    if: '(.*)',/g)].map(([, text]) => text)
+  assert.match(en, /about a tool/)
+  assert.match(ko, /도구/)
+})
+
 test('a call that a hook has stopped is no failure', () => {
   const state = (text) => stateOf({ kind: 'call', answer: { ok: false, text } })
   assert.equal(state('[Blocked by the hook of p: Not this file.]'), 'denied')

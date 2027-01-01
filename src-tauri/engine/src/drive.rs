@@ -627,7 +627,9 @@ impl Work<'_> {
         if let Some((plugin, reason)) = wish {
             // A yes for always would not be heard the next time.
             same.clear();
-            why = format!("Asked for by the hook of {plugin}: {reason}");
+            let hook = format!("Asked for by the hook of {plugin}: {reason}");
+            // The person still has to know what we ask for ourselves.
+            why = [why, hook].join("\n").trim_start().into();
         }
         let ask = |stop: &Stop| {
             let name = tool.tool().name;

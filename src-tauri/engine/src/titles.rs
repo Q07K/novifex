@@ -116,7 +116,7 @@ impl Inner {
             }
             let stop = Stop::default();
             self.titles.waiting().insert(room.id.clone(), stop.clone());
-            let chat = room.chat();
+            let chat = crate::hooks::checked(&self.home, room.chat());
             if !self.titles.on.load(Ordering::Relaxed) || !title::is_missing(&chat) {
                 return;
             }
@@ -162,11 +162,13 @@ impl Inner {
             return;
         }
         let chat = room.chat();
+        let lines = chat.lines().len();
+        let chat = crate::hooks::checked(&self.home, chat);
         let found = self.ask_aside(&room.id, &chat, None, &stop, |server| {
             suggest::inside(&seen_by(server, chat.clone()))
         });
         if let Some(text) = found.and_then(|answer| suggest::read(&answer)) {
-            room.suggest(chat.lines().len(), text);
+            room.suggest(lines, text);
         }
     }
 

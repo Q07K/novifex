@@ -48,14 +48,14 @@ pub fn forget(home: &Path, chat: &str) {
     transcript::remove(home, chat);
 }
 
-/// The chat as a helper may know it. What the person has just said is missing if a hook may still block it.
+/// The chat as others than its own work may know it: a helper, or a request for a title. What the person has just said is missing if a hook may still block it.
 pub fn checked(home: &Path, mut chat: Chat) -> Chat {
     let hears = |hook: &Hook| OF_MESSAGES.contains(&hook.on);
     let waits = chat.unchecked();
     if chat.about().guest.is_none() && !waits.is_empty() && extend::hooks_on(home).iter().any(hears)
     {
         for line in waits {
-            let why = "No hook had seen this message yet, so the helper did not get it.";
+            let why = "No hook had seen this message yet, so nobody else got it.";
             let reason = why.into();
             // It is a message, so it fits.
             let _ = chat.push(Line::Barred { line, reason });

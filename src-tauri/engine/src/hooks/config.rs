@@ -367,8 +367,17 @@ fn commands(line: &str) -> Option<Vec<String>> {
             (None, '\'' | '"') => quote = Some(c),
             (Some('\''), _) => {}
             (_, '`') => return None,
-            (_, '$') if chars.peek() == Some(&'(') => return None,
-            (None, '<' | '>') if chars.peek() == Some(&'(') => return None,
+            (Some('"'), '$') if chars.peek() == Some(&'(') => return None,
+            // Commands in groups, blocks and functions.
+            (None, '(' | ')') => return None,
+            (None, '{')
+                if chars.peek() != Some(&'}')
+                    && last.chars().last().is_none_or(char::is_whitespace) =>
+            {
+                return None;
+            }
+            // One command on two lines.
+            (_, '\\') if matches!(chars.peek(), Some('\n' | '\r')) => return None,
             (_, '\\') => {
                 last.push(c);
                 last.extend(chars.next());
@@ -385,13 +394,53 @@ fn commands(line: &str) -> Option<Vec<String>> {
     let set = Regex::new(r#"^\s*(?:[A-Za-z_]\w*=(?:'[^']*'|"[^"]*"|\S)*\s+)*"#)
         .expect("the pattern is fixed");
     let bare = |one: String| set.replace(&one, "").trim().to_string();
-    quote.is_none().then(|| {
-        all.into_iter()
-            .map(bare)
-            .filter(|c| !c.is_empty())
-            .collect()
-    })
+    let all: Vec<_> = all
+        .into_iter()
+        .map(bare)
+        .filter(|c| !c.is_empty())
+        .collect();
+    let is_plain = |one: &String| {
+        let first = one.split_whitespace().next().unwrap_or_default();
+        !STARTS_OTHERS.contains(&first)
+    };
+    (quote.is_none() && all.iter().all(is_plain)).then_some(all)
 }
+
+/// What can stand before a command, or takes one as its words.
+const STARTS_OTHERS: [&str; 32] = [
+    "!",
+    "if",
+    "then",
+    "elif",
+    "else",
+    "do",
+    "while",
+    "until",
+    "time",
+    "exec",
+    "command",
+    "builtin",
+    "eval",
+    "env",
+    "sudo",
+    "doas",
+    "nohup",
+    "nice",
+    "timeout",
+    "stdbuf",
+    "setsid",
+    "xargs",
+    "sh",
+    "bash",
+    "zsh",
+    "dash",
+    "cmd",
+    "cmd.exe",
+    "pwsh",
+    "powershell",
+    "powershell.exe",
+    "iex",
+];
 
 /// `*` stands for anything. At the end, after a blank or as `:*`, also for nothing at all.
 fn is_like(command: &str, pattern: &str) -> bool {
@@ -617,6 +666,16 @@ mod tests {
             ("Bash(git push *)", bash("echo `x`"), true),
             ("Bash(git push *)", bash("echo 'x"), true),
             ("Bash(*py* *s/*.py *)", bash("python3 /a/s/b.py c"), true),
+            ("Bash(git push *)", bash("(cd a && git push)"), true),
+            ("Bash(git push *)", bash("{ git push; }"), true),
+            ("Bash(git push *)", bash("if x; then git push a; fi"), true),
+            ("Bash(git push *)", bash("! time git push"), true),
+            ("Bash(git push *)", bash("env A=1 git push"), true),
+            ("Bash(git push *)", bash("bash -c 'git push'"), true),
+            ("Bash(git push *)", bash("git \\\n push"), true),
+            ("Bash(git push *)", bash("ls | % {git push}"), true),
+            ("Bash(git push *)", bash("echo then git push"), false),
+            ("Bash(git push *)", bash("git show stash@{0} '(a)'"), false),
             ("PowerShell(git push *)", bash("git push a"), false),
             ("Bash", bash("ls"), true),
             ("Edit(*.ts)", file("Edit", "src/a.ts"), true),

@@ -395,6 +395,27 @@ fn a_helper_does_not_hear_what_a_hook_may_still_block() {
 }
 
 #[test]
+fn a_title_does_not_tell_what_a_hook_may_still_block() {
+    let t = Try::new(32768, vec![Say::Text("Yes.")]);
+    let ends = "if (input.prompt.includes('swordfish')) console.log(JSON.stringify({ continue: false, stopReason: 'Not now.' }))";
+    plugin(&t, "p", &[("UserPromptSubmit", "", ends)]);
+    let id = t.start("Hello.", M::Ask);
+    assert_eq!(rest(&t, &id), DONE);
+    send(&t, &id, "It is swordfish.");
+    rest(&t, &id);
+    assert_eq!(requests(&t).len(), 1);
+    stay_open(&t);
+    let desk = t.desk.inner();
+    desk.think_ahead(&desk.room(&id).unwrap());
+    until(|| requests(&t).len() == 2);
+    let request = requests(&t)[1].to_string();
+    assert!(
+        request.contains("Hello.") && !request.contains("swordfish"),
+        "{request}"
+    );
+}
+
+#[test]
 fn a_start_that_was_stopped_begins_again() {
     let t = Try::new(32768, vec![Say::Text("Yes.")]);
     let slow = "if (!existsSync(data + '/was')) {
@@ -696,6 +717,24 @@ fn asks_even_if_everything_is_allowed() {
     decide(&t, ask, chat::Verdict::Once);
     assert_eq!(rest(&t, &id).0, State::Idle);
     assert_eq!(results(&t), ["a"]);
+}
+
+#[test]
+fn a_hook_that_asks_does_not_hide_our_own_reason() {
+    let outside = Say::Calls(vec![("write", json!({"path": "../b.txt", "content": "x"}))]);
+    let t = Try::new(32768, vec![outside.clone(), outside, Say::Text("Done.")]);
+    let id = t.start("Write.", M::Ask);
+    let own = t.until_asked();
+    assert!(!own.why.is_empty());
+    t.chat(C::Stop { chat: id.clone() }).unwrap();
+    rest(&t, &id);
+    plugin(&t, "p", &[("PreToolUse", "", &decides("ask"))]);
+    let id = t.start("Write.", M::Ask);
+    let ask = t.until_asked();
+    let both = format!("{}\nAsked for by the hook of p: Better not.", own.why);
+    assert_eq!(ask.why, both);
+    t.chat(C::Stop { chat: id.clone() }).unwrap();
+    rest(&t, &id);
 }
 
 #[test]
@@ -1154,7 +1193,7 @@ fn does_not_wait_for_a_later_hook() {
         let t = Try::new(32768, vec![Say::Text("Done.")]);
         stay_open(&t);
         let first = "console.log(JSON.stringify({ async: true }))\n";
-        let rest_of = "await sleep(2500)\nconsole.log(JSON.stringify({ systemMessage: 'S.', hookSpecificOutput: { additionalContext: 'C.' } }))\nwriteFileSync(data + '/over', '')";
+        let rest_of = "while (!existsSync(data + '/go')) await sleep(50)\nconsole.log(JSON.stringify({ systemMessage: 'S.', hookSpecificOutput: { additionalContext: 'C.' } }))\nwriteFileSync(data + '/over', '')";
         let body = format!("{}{rest_of}", if turns { first } else { "" });
         let more = if turns {
             json!({})
@@ -1162,14 +1201,10 @@ fn does_not_wait_for_a_later_hook() {
             json!({"async": true})
         };
         plugin_with(&t, "p", &[("UserPromptSubmit", "", &body)], &more);
-        let since = Instant::now();
         let id = t.start("Work.", M::Ask);
+        // It would wait here for ever if the chat waited for the hook.
         assert_eq!(rest(&t, &id), DONE);
-        assert!(
-            since.elapsed() < Duration::from_secs(2),
-            "{:?}",
-            since.elapsed()
-        );
+        std::fs::write(t.home.path().join("hooks/data/p/go"), "").unwrap();
         until(|| t.home.path().join("hooks/data/p/over").exists());
         std::thread::sleep(Duration::from_millis(600));
         assert!(rests(&t, &id) && replies(&t, &id) == 1);

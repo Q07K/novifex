@@ -265,6 +265,7 @@ test('a text of several parts is translated part by part', () => {
     'No checkpoint was made: Checkpoints cannot be kept: the folder has more than 50000 files.': '체크포인트를 남기지 못했습니다: 파일의 사본을 남길 수 없습니다: 폴더에 파일이 50000개보다 많습니다.',
     'This changes a file outside the open folder, where it cannot be undone. This can send data out.': '열어 둔 폴더 밖의 파일을 고칩니다. 되돌리기로 되살릴 수 없습니다. 자료가 밖으로 나갈 수 있습니다.',
     'These files were not put back: a.txt (Cannot delete a.txt: Access is denied. (os error 5)), b (1).txt (a link is in the way)': '되돌리지 못한 파일이 있습니다: a.txt (a.txt 파일을 지울 수 없습니다: Access is denied. (os error 5)), b (1).txt (그 자리에 링크가 있습니다)',
+    'This changes a file outside the open folder, where it cannot be undone.\nAsked for by the hook of p: Better not: no.': '열어 둔 폴더 밖의 파일을 고칩니다. 되돌리기로 되살릴 수 없습니다.\np 플러그인의 훅이 확인을 요청했습니다: Better not: no.',
     'The server address does not work: the host is missing (http://)': '쓸 수 없는 서버 주소입니다: 서버 이름이 빠졌습니다 (http://)',
     'plugin.json: There is no such file. Files with a similar name: plugin2.json': 'plugin.json: 파일을 찾을 수 없습니다. 이름이 비슷한 파일: plugin2.json',
     'C:/settings.json is not used, because it has a mistake: trailing comma at line 3 column 5': 'C:/settings.json 파일에 잘못 적힌 곳이 있어서 쓰지 않습니다. 파일을 고쳐 주세요: 3번째 줄 5번째 글자, trailing comma',
