@@ -95,8 +95,18 @@ pub fn today() -> String {
     )
 }
 
+/// The time in UTC, as other programs write it.
+pub fn iso(ms: u64) -> String {
+    let of_day = ms % 86_400_000;
+    let (hours, minutes) = (of_day / 3_600_000, of_day / 60_000 % 60);
+    let (seconds, rest) = (of_day / 1000 % 60, of_day % 1000);
+    format!(
+        "{}T{hours:02}:{minutes:02}:{seconds:02}.{rest:03}Z",
+        date(ms)
+    )
+}
+
 /// Year, month and day in UTC.
-#[cfg(test)]
 fn date(ms: u64) -> String {
     // Days to a calendar date, after Howard Hinnant's `civil_from_days`.
     let days = (ms / 86_400_000) as i64 + 719_468;
@@ -147,6 +157,12 @@ mod tests {
         assert_eq!(date(1_798_675_199_000), "2026-12-30");
         let (a, b) = (new_id(), new_id());
         assert!(a != b && a.len() == b.len() && a[..6] == b[..6]);
+    }
+
+    #[test]
+    fn a_time_that_programs_read() {
+        assert_eq!(iso(0), "1970-01-01T00:00:00.000Z");
+        assert_eq!(iso(1_709_210_096_007), "2024-02-29T12:34:56.007Z");
     }
 
     #[cfg(target_os = "linux")]

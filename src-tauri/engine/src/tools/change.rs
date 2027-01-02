@@ -119,7 +119,7 @@ impl Does for Write {
 }
 
 /// Models that write JSON files often send the object itself instead of its text.
-fn content(arguments: &Value) -> Result<String, String> {
+pub fn content(arguments: &Value) -> Result<String, String> {
     match &arguments["content"] {
         value @ (Value::Object(_) | Value::Array(_)) => {
             Ok(serde_json::to_string_pretty(value).expect("a JSON value prints") + "\n")

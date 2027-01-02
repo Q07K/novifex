@@ -23,6 +23,8 @@ import { newTerminal } from '../terminal/open.js'
 const props = defineProps({
   /** A leaf of tree.js. */
   pane: { type: Object, required: true },
+  /** How far to the right of the row the page below begins, in pixels. */
+  page: { type: Number, default: 0 },
   /** The one in the corner has the button for the list. */
   corner: Boolean,
   /** In the first row, which moves the window. The last one there leaves room for the buttons of the window. */
@@ -62,7 +64,7 @@ function place() {
   const tab = id && element(id)
   if (!tab) return
   const [one, all] = [tab, bar.value.parentElement].map((box) => box.getBoundingClientRect())
-  stand(id, Math.round(one.x + one.width / 2 - all.x), Math.round(one.width))
+  stand(id, Math.round(one.x + one.width / 2 - all.x) - props.page, Math.round(one.width))
 }
 onUpdated(place)
 const watcher = new ResizeObserver(() => (measure(), toShown(), moveCard(), place()))
@@ -310,6 +312,13 @@ const focusHere = () => (layout.focus = homeOf(props.pane.active)?.id ?? used().
   animation-timeline: scroll(self inline);
 }
 
+/* Only a colour with a name can change slowly inside a gradient. */
+@property --foot {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+
 @keyframes ends {
   0% {
     --before: 0px;
@@ -417,8 +426,32 @@ const focusHere = () => (layout.focus = homeOf(props.pane.active)?.id ?? used().
   border-bottom: 0;
   border-end-start-radius: 0;
   border-end-end-radius: 0;
-  background: var(--tint);
-  transition: none;
+}
+
+/*
+ * It keeps its colour in every pane. In the pane in use, the colour goes on into the bar below. In the others it melts into the page: from
+ * 12px below the top of the tab down to the page, 35px. The tab and the curve at its foot are two boxes with one and the same fade.
+ */
+.tab::before,
+.on::after {
+  --foot: var(--tint);
+}
+
+.tab.on::before,
+.on::after {
+  --melt: linear-gradient(var(--tint) 12px, var(--foot) 35px);
+  transition: --foot calc(0.4 * var(--duration-normal)) var(--ease-out);
+}
+
+.tab.on::before {
+  background: var(--melt) 0 0 / 100% 35px no-repeat border-box;
+}
+
+.aside .tab.on::before,
+.aside .on::after {
+  --foot: var(--color-canvas);
+  /* The colour in the bar goes first, see spread.js. */
+  transition-delay: calc(0.6 * var(--duration-normal));
 }
 
 /*
@@ -426,18 +459,23 @@ const focusHere = () => (layout.focus = homeOf(props.pane.active)?.id ?? used().
  * so both turn about one point. The box reaches 12px past the tab, the room of the row: the 2px left out lie on the line below.
  */
 .on::after {
-  --curve: transparent 13.75px, var(--color-border) 14.25px 14.75px, var(--tint) 15.25px;
+  --curve: transparent 13.75px, var(--color-border) 14.25px 14.75px, transparent 15.25px;
+  --hole: transparent 13.75px, black 14.25px;
   content: '';
   position: absolute;
-  inset: auto -12px -8px;
+  inset: auto -12px -7px;
   z-index: -1;
-  height: 16px;
+  height: 15px;
   /* It lies over the corner of the tab beside it, which stays that tab's to press. */
   pointer-events: none;
   background:
     radial-gradient(circle at -2px 0, var(--curve)) left / 13px 100% no-repeat,
     radial-gradient(circle at calc(100% + 2px) 0, var(--curve)) right / 13px 100% no-repeat,
-    linear-gradient(var(--tint) 0 0) center / calc(100% - 24px) 100% no-repeat;
+    var(--melt) 0 -20px / 100% 35px no-repeat;
+  mask:
+    radial-gradient(circle at -2px 0, var(--hole)) left / 13px 100% no-repeat,
+    radial-gradient(circle at calc(100% + 2px) 0, var(--hole)) right / 13px 100% no-repeat,
+    linear-gradient(black 0 0) center / calc(100% - 24px) 100% no-repeat;
 }
 
 /* Room for the bar that shows where dragged tabs will go: 6px on each side of its 2px. */

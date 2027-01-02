@@ -37,6 +37,8 @@ pub struct Skill {
     pub offered: bool,
     /// The person allowed another text than this one.
     pub changed: bool,
+    /// It names hooks of its own. We do not run those.
+    pub hooks: bool,
 }
 
 /// Every skill that is there, from near to far: the project, the person, plugins, the app.
@@ -172,6 +174,7 @@ fn read(folder: &str, text: Result<String, String>) -> Skill {
         on: false,
         offered: false,
         changed: false,
+        hooks: false,
     };
     let text = match text {
         Ok(text) if text.len() <= LARGEST => text,
@@ -198,6 +201,7 @@ fn read(folder: &str, text: Result<String, String>) -> Skill {
         .filter(|name| EXTRA.contains(name))
         .map(String::from)
         .collect();
+    skill.hooks = front.iter().any(|(key, _)| key == "hooks");
     skill.text = body.trim().into();
     skill.problem = if skill.text.is_empty() {
         Some("Its SKILL.md holds no instructions.".into())

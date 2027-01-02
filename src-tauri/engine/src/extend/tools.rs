@@ -353,7 +353,8 @@ fn listed(tools: &[Offer], search: &str) -> String {
 pub struct Use(pub Arc<Reach>);
 
 /// Small models often send the arguments as text instead of as an object.
-fn inner(arguments: &Value) -> Result<Value, String> {
+/// What a call of `mcp_call` gives to the tool of the server.
+pub fn inner(arguments: &Value) -> Result<Value, String> {
     match &arguments["arguments"] {
         Value::Null => Ok(json!({})),
         Value::String(text) if text.trim().is_empty() => Ok(json!({})),

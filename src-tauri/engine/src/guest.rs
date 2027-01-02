@@ -450,7 +450,10 @@ fn hidden(chat: &Chat) -> usize {
 fn shown(chat: &Chat, new: bool) -> Vec<Picture> {
     let replied = last(chat, |l| matches!(l, Line::Replied { .. }));
     let hidden = hidden(chat);
-    let lines = chat.live().filter(|(n, _)| *n > hidden);
+    let barred = chat.barred();
+    let lines = chat
+        .live()
+        .filter(|(n, _)| *n > hidden && !barred.contains(n));
     lines
         .filter_map(|(n, l)| match l {
             Line::Opened { pictures, .. } if new || replied == 0 => Some(pictures),
@@ -471,10 +474,12 @@ fn load(desk: &Inner, pictures: &[Picture]) -> Vec<String> {
 fn news(chat: &Chat) -> String {
     let hidden = hidden(chat);
     let guest = chat.about().guest.unwrap_or_default();
+    let barred = chat.barred();
     let mut parts: Vec<String> = chat
         .live()
         .rev()
         .take_while(|(_, l)| !matches!(l, Line::Replied { .. }))
+        .filter(|(n, _)| !barred.contains(n))
         .filter_map(|(n, l)| spoken(&guest, l, n > hidden))
         .collect();
     parts.reverse();
@@ -497,9 +502,12 @@ fn story(chat: &Chat) -> String {
     };
     let hidden = hidden(chat);
     let guest = chat.about().guest.unwrap_or_default();
+    let barred = chat.barred();
     let mut parts = Vec::new();
     for (n, line) in chat.live() {
         let part = match line {
+            Line::Opened { .. } if barred.contains(&n) => format!("User: {}", chat.opening()),
+            _ if barred.contains(&n) => continue,
             Line::Replied { text, calls, .. } => {
                 let mut part = text.trim().to_string();
                 for call in calls {

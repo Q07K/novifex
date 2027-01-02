@@ -14,6 +14,7 @@ mod exec;
 mod extend;
 mod files;
 mod guest;
+mod hooks;
 mod memory;
 mod opening;
 mod pictures;

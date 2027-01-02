@@ -26,7 +26,7 @@ const loaded = ({ target }) => (own.value = { width: target.naturalWidth, height
 <template>
   <div class="picture">
     <p v-if="broken" class="broken muted" role="status">{{ t(svg ? 'brokenSvg' : 'broken') }}</p>
-    <div v-else class="place" :class="{ whole }" tabindex="0">
+    <div v-else class="place fills" :class="{ whole }" tabindex="0">
       <img :src="url" :alt="path" :style="size && { '--w': size.width, '--h': size.height }" @load="loaded" @error="broken = true" />
     </div>
     <footer>
@@ -91,7 +91,7 @@ footer {
   justify-content: space-between;
   min-height: var(--control-large);
   padding: 0 var(--space-8) 0 var(--space-16);
-  box-shadow: inset 0 var(--border-thin) 0 var(--color-border);
+  background: var(--color-surface);
 }
 
 @media (forced-colors: active) {

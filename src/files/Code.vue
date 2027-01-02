@@ -284,7 +284,7 @@ defineExpose({ find, findNext, focus: () => box.value.focus({ preventScroll: tru
 <template>
   <div class="code" :class="{ wrap, finding }" :style="[codeColours, { '--digits': digits }]">
     <Find v-if="finding" ref="finder" v-model="words" :count="hits.length" :place="hitAt" :more="hits.length === MOST" @step="step" @close="endFind" />
-    <div ref="box" class="box" tabindex="0" data-keyboard role="group" :aria-label="t('code')" @mousedown="down" @mouseover="over" @mouseup="up" @keydown="key" @copy="copy">
+    <div ref="box" class="box fills" tabindex="0" data-keyboard role="group" :aria-label="t('code')" @mousedown="down" @mouseover="over" @mouseup="up" @keydown="key" @copy="copy">
       <Comment v-for="item in notes[0]" :key="item.id" v-model:note="item.note" lost :item="item" :open="item.id === writing?.id" @save="save" @cancel="close" @edit="writing = { ...item }" @drop="emit('drop', item.id)" />
       <p v-if="!lines.length" class="muted blank">{{ t('blank') }}</p>
       <div ref="all" class="all" :data-longest="longest">
@@ -328,8 +328,8 @@ defineExpose({ find, findNext, focus: () => box.value.focus({ preventScroll: tru
   outline: none;
 }
 
-/* The numbers would lie on an outline of the box itself. */
-.code:has(> .box:focus-visible)::after {
+/* The numbers would lie on an outline of the box itself. A sheet round it shows the focus at its own edge. */
+.code:not(.paper > *):has(> .box:focus-visible)::after {
   content: '';
   position: absolute;
   inset: 0;

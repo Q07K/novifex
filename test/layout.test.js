@@ -67,10 +67,10 @@ test('the pane under the buttons of the window has place for a tab', () => {
 
 test('questions on the side get a pane only where the chat keeps its width', () => {
   const main = (w) => Math.round(w * shareFor(w))
-  // The text of a chat with its margins and scroll bars takes 744.
-  assert.deepEqual([1600, 1184, 1144].map(main), [1160, 744, 744])
-  assert.equal(main(1104), 744)
-  assert.deepEqual([1103, 960, 720].map(main), [0, 0, 0])
+  // The text of a chat with its margins and scroll bars takes 744, and 8 lie around its page.
+  assert.deepEqual([1600, 1184, 1144].map(main), [1160, 752, 752])
+  assert.equal(main(1120), 752)
+  assert.deepEqual([1119, 960, 720].map(main), [0, 0, 0])
   const [a, b] = [leaf(['a']), leaf(['b'])]
   assert.deepEqual(place(split(a, a.id, 'right', b, 0.7), box).leaves.map((p) => p.box.w), [700, 300])
 })
@@ -101,12 +101,27 @@ test('chats stand under their folder, newest first, with those at work on top', 
     card('busy2', { state: 'running', changed: 9 }),
     card('else', { folder: 'C:\\w\\other', changed: 7 }),
   ]
-  assert.deepEqual(listed(cards), ['shop', 'busy2', 'busy1', 'new', 'old', 'other', 'else'])
+  assert.deepEqual(listed(cards), ['other', 'else', 'shop', 'busy2', 'busy1', 'new', 'old'])
   // One more line in the first chat does not swap the two.
   cards[2].changed = 10
-  assert.deepEqual(listed(cards).slice(0, 3), ['shop', 'busy2', 'busy1'])
-  assert.deepEqual(listed(cards, { folded: ['/w/shop'] }), ['shop', 'other', 'else'])
+  assert.deepEqual(listed(cards).slice(2, 5), ['shop', 'busy2', 'busy1'])
+  assert.deepEqual(listed(cards, { folded: ['/w/shop'] }), ['other', 'else', 'shop'])
   assert.deepEqual(listed(cards, { folded: ['/w/shop'], search: 'US 1' }), ['shop', 'busy1'])
+})
+
+test('the chats of a project can be sorted in other ways', () => {
+  // The id of a chat begins with the time when it was made, see new_id in clock.rs.
+  const cards = [card('m1', { title: 'beta', changed: 9 }), card('m2', { title: 'alpha', changed: 1 }), card('m3', { title: 'gamma', changed: 5, state: 'running' }), card('m4', { title: 'delta', folder: '/w/also', changed: 7 })]
+  const sorted = (sort, rising) => listed(cards, { sort, rising }).join(' ')
+  assert.equal(sorted('changed', false), 'also m4 shop m3 m1 m2')
+  assert.equal(sorted('changed', true), 'also m4 shop m2 m1 m3')
+  assert.equal(sorted('created', false), 'also m4 shop m3 m2 m1')
+  assert.equal(sorted('created', true), 'also m4 shop m1 m2 m3')
+  assert.equal(sorted('name', true), 'also m4 shop m2 m1 m3')
+  assert.equal(sorted('name', false), 'also m4 shop m3 m1 m2')
+  // Whatever was kept from another version, the list is there.
+  assert.equal(sorted('size', false), sorted('changed', false))
+  assert.equal(sorted('toString', false), sorted('changed', false))
 })
 
 test('helpers and side chats are only shown under a chat that is open', () => {

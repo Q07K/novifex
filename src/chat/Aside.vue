@@ -23,7 +23,6 @@ import MessageBox from './MessageBox.vue'
 import Meter from './Meter.vue'
 import { modelOf, namesOf, piecesOf } from './pictures.js'
 import { fromText, textOf } from './said.js'
-import Status from './Status.vue'
 import { isWorking } from './status.js'
 import { t } from './texts.js'
 import Thread from './Thread.vue'
@@ -153,7 +152,6 @@ provide('chat', {
         <Approval v-for="question in asks.slice(0, 1)" :key="question.id" :question="question" />
         <Banner v-if="error && view" tone="danger" :text="error" />
         <Waiting v-if="view?.queue.length" :view="view" :back="takeBack" />
-        <Status v-if="view" :view="view" />
         <MessageBox ref="box" data-keyboard :draft="draft" :submit="submit" :folder="main.folder" :guest="id ? main.guest : ''" :tools="main.guest ? null : ((view?.card ?? main).with ?? [])" :model="modelOf(main)" begun :place="t('sidePlace')" :working="working" @anew="anew(draft, main)">
           <template v-if="view" #tools><span class="tail"><Meter :view="view" /></span></template>
           <template #buttons><Button v-if="working" :icon="CircleStop" :label="t('stop')" @click="attempt(() => ask('chat', 'stop', { chat: id }))" /></template>
@@ -255,12 +253,5 @@ provide('chat', {
 
 .thread :deep(.inner) {
   padding-inline: var(--space-16);
-}
-
-/* The answer needs the space more. */
-@container (height < 320px) {
-  .dock > .status {
-    display: none;
-  }
 }
 </style>

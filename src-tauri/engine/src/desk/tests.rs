@@ -7,16 +7,16 @@ use novifex_wire::work;
 use serde_json::json;
 use std::sync::mpsc::{Receiver, channel};
 
-struct Try {
-    desk: Desk,
-    events: Receiver<Event>,
-    model: FakeModel,
-    work: Temp,
-    home: Temp,
+pub(crate) struct Try {
+    pub desk: Desk,
+    pub events: Receiver<Event>,
+    pub model: FakeModel,
+    pub work: Temp,
+    pub home: Temp,
 }
 
 impl Try {
-    fn new(window: u32, replies: Vec<Say>) -> Self {
+    pub fn new(window: u32, replies: Vec<Say>) -> Self {
         let (work, home) = (Temp::new(), Temp::new());
         let (send, events) = channel();
         let desk = Desk::open(home.path().into(), move |e| drop(send.send(e)));
@@ -29,11 +29,19 @@ impl Try {
         }
     }
 
-    fn chat(&self, command: C) -> Result<Answer, String> {
+    /// Ends the program and starts it again.
+    pub fn open_again(&mut self) {
+        self.desk.close();
+        let (send, events) = channel();
+        self.desk = Desk::open(self.home.path().into(), move |e| drop(send.send(e)));
+        self.events = events;
+    }
+
+    pub fn chat(&self, command: C) -> Result<Answer, String> {
         self.desk.order(Command::Chat(command))
     }
 
-    fn start(&self, text: &str, mode: M) -> String {
+    pub fn start(&self, text: &str, mode: M) -> String {
         let folder = self.work.path().to_string_lossy().into();
         let start = Start {
             folder,
@@ -45,8 +53,22 @@ impl Try {
         started(self.chat(C::Start(start)))
     }
 
+    /// Works on a new message without the checks that a command gets.
+    pub fn work_on(&self, id: &str, text: &str) {
+        let (desk, stop) = (self.desk.inner(), Stop::default());
+        let room = desk.room(id).unwrap();
+        room.begin(stop.clone()).unwrap();
+        let text = text.into();
+        room.add(Line::Said {
+            text,
+            pictures: Vec::new(),
+        })
+        .unwrap();
+        desk.work(&room, stop);
+    }
+
     /// Waits for an event that fits.
-    fn until<T>(&self, mut pick: impl FnMut(&Event) -> Option<T>) -> T {
+    pub fn until<T>(&self, mut pick: impl FnMut(&Event) -> Option<T>) -> T {
         loop {
             let event = self
                 .events
@@ -58,14 +80,14 @@ impl Try {
         }
     }
 
-    fn until_state(&self, id: &str, state: State) {
+    pub fn until_state(&self, id: &str, state: State) {
         self.until(|e| {
             matches!(e, Event::Chat(chat::Event::Card(c)) if c.id == id && c.state == state)
                 .then_some(())
         });
     }
 
-    fn until_asked(&self) -> chat::Ask {
+    pub fn until_asked(&self) -> chat::Ask {
         self.until(|e| {
             if let Event::Chat(chat::Event::Ask(ask)) = e {
                 Some(ask.clone())
@@ -75,7 +97,7 @@ impl Try {
         })
     }
 
-    fn view(&self, id: &str) -> View {
+    pub fn view(&self, id: &str) -> View {
         match self.chat(C::Open { chat: id.into() }) {
             Ok(Answer::Chat(chat::Answer::Chat(view))) => *view,
             other => panic!("{other:?}"),
@@ -83,7 +105,7 @@ impl Try {
     }
 }
 
-fn started(answer: Result<Answer, String>) -> String {
+pub(crate) fn started(answer: Result<Answer, String>) -> String {
     match answer {
         Ok(Answer::Chat(chat::Answer::Started { chat })) => chat,
         other => panic!("{other:?}"),
@@ -824,6 +846,45 @@ fn a_message_waits_for_a_title_that_is_nearly_there() {
     assert_eq!(t.model.seen.lock().unwrap().len(), 3);
 }
 
+/// vLLM keeps what it has read, so waiting would win nothing.
+#[test]
+fn on_vllm_a_message_goes_out_at_once_and_the_title_is_asked_for_again() {
+    let replies = vec![
+        Say::Text("Done."),
+        Say::Late("Too late"),
+        Say::Text("Done again."),
+        Say::Text("Fix the login"),
+    ];
+    let mut t = Try::new(32768, Vec::new());
+    t.model = FakeModel::made_by("vllm", 32768, replies);
+    let hello = Command::Hello {
+        app: "test".into(),
+        version: VERSION,
+    };
+    t.desk.order(hello).unwrap();
+    let id = t.start("The login is broken", M::Ask);
+    let since = Instant::now();
+    while t.model.seen.lock().unwrap().len() < 2 {
+        assert!(since.elapsed() < Duration::from_secs(20));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let send = C::Send {
+        chat: id.clone(),
+        text: "And the logout".into(),
+        when: When::After,
+        seen: None,
+        pictures: Vec::new(),
+    };
+    t.chat(send).unwrap();
+    let title = t.until(|e| match e {
+        Event::Chat(chat::Event::Card(c)) if ["Too late", "Fix the login"].contains(&&*c.title) => {
+            Some(c.title.clone())
+        }
+        _ => None,
+    });
+    assert_eq!(title, "Fix the login");
+}
+
 #[test]
 fn a_title_by_another_model_says_nothing_about_the_speed_of_this_one() {
     let t = Try::new(32768, vec![Say::Text("Done."), Say::Text("Fix the login")]);
@@ -1184,6 +1245,7 @@ mod daily;
 mod orders;
 mod pictures;
 mod seams;
+mod suggestions;
 
 #[test]
 fn tokens_count_as_soon_as_the_server_names_any() {

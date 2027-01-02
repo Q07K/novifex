@@ -59,7 +59,7 @@ pub struct Own {
     pub roles: Roles,
 }
 
-/// How the person tells a project from the others. Only the screens use it.
+/// How the person tells a project from the others, and what they set for it. The screens keep more in it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Look {
@@ -70,6 +70,8 @@ pub struct Look {
     /// One of src/projects/colours.js, or empty.
     pub colour: String,
     pub pinned: bool,
+    /// The model guesses the next message after each reply.
+    pub suggest: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -105,6 +107,12 @@ impl Settings {
     /// The person's own settings.
     pub fn of_person(home: &Path) -> Self {
         serde_json::from_value(Layers::read(home, None).values).unwrap_or_default()
+    }
+
+    /// Whether the person wants suggestions for the next message in this project.
+    pub fn suggests(&self, project: &Path) -> bool {
+        let mut wanted = self.projects.values().filter(|look| look.suggest);
+        wanted.any(|look| name(look.folder.as_ref()) == name(project))
     }
 
     /// The server with this address, also if it is not saved. Without an address, the default one.
@@ -715,6 +723,27 @@ mod tests {
         catch_up(home.path(), used);
         let left = std::fs::read_to_string(home.path().join("settings.json")).unwrap();
         assert!(left.ends_with("broken"));
+    }
+
+    #[test]
+    fn suggests_only_in_the_projects_that_the_person_chose() {
+        let (home, work) = (crate::testing::Temp::new(), crate::testing::Temp::new());
+        let home = home.path();
+        let [shop, docs] = ["shop", "docs"].map(|name| work.path().join(name));
+        std::fs::create_dir_all(shop.join("inside")).unwrap();
+        std::fs::create_dir(&docs).unwrap();
+        let look = json!({
+            "a": {"folder": shop, "suggest": true, "start": {"worktree": true}},
+            "b": {"folder": docs, "colour": "teal"},
+        });
+        write(home, Scope::Person, None, json!({"projects": look})).unwrap();
+        let settings = Settings::of_person(home);
+        assert!(settings.suggests(&shop));
+        // However it is written.
+        assert!(settings.suggests(&shop.join("")));
+        assert!(!settings.suggests(&docs));
+        assert!(!settings.suggests(&shop.join("inside")));
+        assert!(!settings.suggests("".as_ref()));
     }
 
     #[test]

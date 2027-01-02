@@ -209,6 +209,7 @@ export const PIECES = {
     report: 'Write the report now',
     unseen: 'A picture is not shown to the model',
     go_on: 'Go on with the work',
+    hook: 'Words of a plugin\'s hook',
   },
   ko: {
     guide: '지시',
@@ -254,6 +255,7 @@ export const PIECES = {
     report: '이제 보고서를 쓰기',
     unseen: '모델에게 보내지 않은 그림',
     go_on: '이어서 일하기',
+    hook: '플러그인 훅이 준 글',
   },
 }
 /** Definitions of tools have no place in the chat. */

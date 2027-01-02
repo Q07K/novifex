@@ -45,6 +45,7 @@ describe('requests at the same time', { skip: !edge && 'NOT CHECKED: needs Micro
     const chat = page.getByRole('treeitem', { name: '로그인 만료 고치기' })
     await chat.click()
     await page.getByRole('button', { name: '한 번에 1개씩 보냄 · 바꾸기' }).click()
+    await field(page).first().waitFor()
     assert.equal(await field(page).count(), 1, 'only the form of this server is open')
     assert.ok(await hasFocus(page))
     await field(page).fill('3')
@@ -64,7 +65,7 @@ describe('requests at the same time', { skip: !edge && 'NOT CHECKED: needs Micro
   test('a chat that does not wait says nothing about it', async (t) => {
     const page = await show(t, 'reading')
     await page.getByRole('treeitem', { name: '로그인 만료 고치기' }).click()
-    await page.locator('.status .now').getByText('읽는 중').waitFor()
+    await page.locator('.at-work .now').getByText('읽는 중').waitFor()
     assert.equal(await page.getByRole('button', { name: '바꾸기' }).count(), 0)
   })
 

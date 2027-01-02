@@ -10,9 +10,10 @@ pub enum Command {
     List {
         folder: String,
     },
-    /// `kind` is `skill`, `offer` (the model may choose the skill itself), `plugin` or `mcp`.
+    /// `kind` is `skill`, `offer` (the model may choose the skill itself), `plugin`, `mcp`, or `hooks` for those of the
+    /// plugin `name`.
     /// A skill is named by its `path`, because two of them can have the same name.
-    /// Turning on a plugin or a server says that the person has seen what it starts.
+    /// Turning on a plugin, its hooks or a server says that the person has seen what it starts.
     Turn {
         kind: String,
         name: String,
@@ -105,11 +106,35 @@ pub struct Plugin {
     /// The folder it was copied from.
     #[serde(default)]
     pub source: String,
-    /// Parts of it that Novifex does not use: `hooks`, `commands`, `agents`, `lsp`, `styles`.
+    /// Also those that never run here.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hooks: Vec<Hook>,
+    #[serde(default)]
+    pub hooks_on: bool,
+    /// They are on, but the person has allowed others than these. Until they say yes again, none of them runs.
+    #[serde(default)]
+    pub hooks_wait: bool,
+    /// Parts of it that Novifex does not use: `commands`, `agents`, `lsp`, `styles`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub left_out: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub problem: Option<String>,
+}
+
+/// A program that a plugin wants to run at a set time.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Hook {
+    /// The name that Claude Code has for the time, such as `PreToolUse`.
+    pub on: String,
+    pub matcher: String,
+    pub command: String,
+    /// It can make the model work again in a chat that rests.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wakes: bool,
+    /// Why it never runs here: `event`, `kind`, `matcher`, `if`, `modules` or `skill`. Of the last two, `command` is a
+    /// file and the name of the skill.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unused: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

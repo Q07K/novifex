@@ -5,7 +5,7 @@ import { hangs, leavingDo, leavingShow, leavingTake } from '../host.js'
 import { PanelLeft, Plus, X } from '../ui/icons.js'
 import { words } from '../words.js'
 import { faceOf } from './face.js'
-import { BAR, seen } from './layout.js'
+import { BAR, GAP as AROUND, seen } from './layout.js'
 import { GAP, LEAST, MOST, SHOWN, twoOf } from './row.js'
 import { same } from './same.js'
 import { roomOf } from './travel.js'
@@ -26,8 +26,6 @@ const TONES = { info: 'info', success: 'success', warning: 'warning-mark', dange
 const FIRST = 40
 const [PLUS, BEHIND] = [12, 12 + 24 + 24 + 144]
 const [TOP, HIGH, ROUND, CORNER, FOOT] = [6, 28, 8, 13, 14.5]
-/** The corners of the page belong to the row as well. */
-const ROW = BAR + CORNER + 1
 
 /** Where the tabs stand in a window that is so wide: [{ x, w }]. All share the room, but the shown one keeps a place for its `×`. */
 export function placesIn(width, count, shown) {
@@ -100,32 +98,25 @@ function write(pen, text, x, width) {
   return pen.measureText(shown).width
 }
 
-/** The upper end of a window of `width` pixels with these tabs, `shown` is the number of the one in front. */
-async function drawRow(help, faces, shown, width, scale, across) {
-  const pen = canvas(across, Math.round(ROW * scale))
+/** A window of these pixels with these tabs, but nothing where its page is. `shown` is the number of the tab in front. */
+async function drawWindow(help, faces, shown, across, down, scale) {
+  const pen = canvas(across, down)
+  const [width, height] = [across / scale, down / scale]
   pen.scale(scale, scale)
   const [surface, page, line, text, muted] = ['surface', 'canvas', 'border', 'text', 'text-muted'].map((name) => help.colour(`var(--color-${name})`))
   const font = getComputedStyle(document.body).fontFamily
   pen.textBaseline = 'middle'
   pen.lineWidth = 1
 
-  // The ground, and the round corners of the page. Its sides lie outside of the window.
+  // The ground around the page, and the edge of the page.
+  const sheet = (inset) => [AROUND + inset, BAR + inset, width - 2 * (AROUND + inset), height - BAR - AROUND - 2 * inset, CORNER - inset]
+  const ground = new Path2D()
+  ground.rect(0, 0, width, height)
+  ground.roundRect(...sheet(0.5))
   pen.fillStyle = surface
-  pen.fillRect(0, 0, width, BAR)
-  for (const x of [0, width - CORNER]) pen.fillRect(x, BAR, CORNER, CORNER + 1)
+  pen.fill(ground, 'evenodd')
   const edge = new Path2D()
-  edge.moveTo(-0.5, ROW)
-  edge.arcTo(-0.5, BAR + 0.5, width / 2, BAR + 0.5, CORNER)
-  edge.arcTo(width + 0.5, BAR + 0.5, width + 0.5, ROW, CORNER)
-  edge.lineTo(width + 0.5, ROW)
-  pen.fillStyle = page
-  pen.save()
-  pen.beginPath()
-  pen.rect(0, BAR, width, 2)
-  for (const x of [0, width - CORNER]) pen.rect(x, BAR, CORNER, CORNER + 1)
-  pen.clip()
-  pen.fill(edge)
-  pen.restore()
+  edge.roundRect(...sheet(0.5))
   pen.strokeStyle = line
   pen.stroke(edge)
 
@@ -230,11 +221,10 @@ async function show(all, shown, id) {
   const room = roomOf(id)
   const px = (value) => Math.round(value * scale)
   const [width, height] = [px(room.w), px(room.h)]
-  const box = seen.value.get(id)
-  const area = document.getElementById('panes').getBoundingClientRect()
+  const page = seen.value.has(id) && document.getElementById(`view-${id}`).getBoundingClientRect()
   const help = helper()
   try {
-    const row = await drawRow(help, all.map((at) => faceOf({ at })), shown, width / scale, scale, width)
+    const row = await drawWindow(help, all.map((at) => faceOf({ at })), shown, width, height, scale)
     const sign = drawSign(help, t(all.length > 1 ? 'all' : 'one'), scale)
     const colour = (name) => numbers(help.colour(`var(--color-${name})`))
     const about = new TextEncoder().encode(JSON.stringify({
@@ -243,10 +233,11 @@ async function show(all, shown, id) {
       room: [width / scale, height / scale],
       row: row.canvas.height,
       sign: [sign.canvas.width, sign.canvas.height],
-      pane: box ? { x: px(area.x + box.x), y: px(area.y + box.y + BAR), width: px(box.w), height: px(box.h - BAR) } : null,
+      pane: page ? { x: px(page.x), y: px(page.y - 1), width: px(page.width), height: px(page.height + 1) } : null,
       head: px(HEAD),
       hold: HOLDS[all[shown].pane] ?? [0.5, 0],
       bar: px(BAR),
+      around: px(AROUND + 1),
       ground: colour('canvas'),
       edge: colour('accent'),
       line: colour('border'),

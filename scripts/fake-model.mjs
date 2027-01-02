@@ -13,6 +13,7 @@
 //   fail 500 Some words             answers with this status
 //   silent                          never answers
 //   picture                         writes which pictures came with the request
+// It guesses the next message of the person with the same words every time.
 // Any other message gets a sample with a heading, a list, a table and code. After the last step it says "Done."
 import { createServer } from 'node:http'
 import { pathToFileURL } from 'node:url'
@@ -40,16 +41,19 @@ export function createSession(user: string, ttl: number) {
 세션 만료 시간을 초 단위로 더하고 있었습니다. 밀리초로 고치고 테스트하겠습니다.`
 
 const partsOf = ({ content }) => (Array.isArray(content) ? content : [{ text: content ?? '' }])
+/** What a hook says to the model can stand next to the words of the person. */
+const HOOKS = /\s*\[Hook of the plugin [^\]]*\]\n[^]*?\n\[end of the hook\]\s*/g
 /** Without the line of the app that stands for a picture, and without its reminders next to pictures. */
-const text = (message) => partsOf(message).map((part) => part.text ?? '').filter((part, _, all) => all.length === 1 || !part.startsWith('[')).join('').replaceAll(/\[The user added a picture[^\]]*\]\s*/g, '')
+const text = (message) => partsOf(message).map((part) => part.text ?? '').filter((part, _, all) => all.length === 1 || !part.startsWith('[')).join('').replaceAll(HOOKS, '').replaceAll(/\[The user added a picture[^\]]*\]\s*/g, '')
 const picturesIn = (messages) => messages.flatMap(partsOf).flatMap((part) => part.image_url?.url ?? [])
 const nameOf = (url) => `${/^data:([^;]*)/.exec(url)?.[1]} (${Math.ceil((url.length * 3) / 4 / 1024)} KB)`
 const words = (value) => value.match(/\s*\S+\s*/g) ?? []
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 
 function stepFor(messages) {
+  if (text(messages.at(-1)).includes('Guess the next message of the person')) return { say: '테스트도 돌려 줘' }
   // Reminders of the app come in brackets and are not the person's words.
-  const last = messages.findLastIndex((m) => m.role === 'user' && !text(m).startsWith('['))
+  const last = messages.findLastIndex((m) => m.role === 'user' && text(m) && !text(m).startsWith('['))
   const lines = text(messages[last] ?? {}).split('\n').map((line) => line.trim()).filter(Boolean)
   if (!lines.some((line) => /^((call|say|think|slow|fail) |(picture|silent)$)/.test(line))) lines.splice(0, lines.length, `say ${SAMPLE.replaceAll('\n', '\\n')}`)
   const steps = []

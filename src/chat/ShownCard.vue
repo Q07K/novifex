@@ -44,7 +44,7 @@ function open() {
     <Button size="small" :aria-label="t('openOf', { name })" @click="open">{{ t('open') }}</Button>
     <Look v-if="large && picture?.url" :name="name" :picture="picture" @close="large = false">
       <template #tools>
-        <Button :icon="FileText" @click="(large = false), open()">{{ t('openFile') }}</Button>
+        <Button kind="quiet" :icon="FileText" :label="t('openFile')" @click="(large = false), open()" />
         <CopyPicture :picture="picture" />
       </template>
     </Look>

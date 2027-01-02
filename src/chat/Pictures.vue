@@ -4,7 +4,7 @@ import { ImageOff, X } from '../ui/icons.js'
 import { reactive, ref, watch } from 'vue'
 import { ask } from '../engine.js'
 import Button from '../ui/Button.vue'
-import Dialog from '../ui/Dialog.vue'
+import Look from './Look.vue'
 import { t } from './pictures.js'
 
 const props = defineProps({ pictures: { type: Array, required: true }, change: Boolean })
@@ -30,14 +30,9 @@ const large = ref(null)
       <Button v-if="change" class="remove" size="small" :icon="X" :label="t('remove', { name: p.title })" @click="emit('remove', p.id)" />
     </li>
   </ul>
-  <!-- A message hides its buttons until the mouse is over it. That is not meant for these. -->
-  <Teleport v-if="large" to="body">
-    <Dialog wide :title="large.title" @close="large = null">
-      <img v-if="urls[large.name]" class="large" :src="urls[large.name]" :alt="large.title" />
-      <p v-else>{{ t('gone') }}</p>
-      <template #actions><Button autofocus @click="large = null">{{ t('close') }}</Button></template>
-    </Dialog>
-  </Teleport>
+  <Look v-if="large" short :name="large.title" :picture="urls[large.name] ? { url: urls[large.name], width: large.width, height: large.height } : null" @close="large = null">
+    <p class="gone">{{ t('gone') }}</p>
+  </Look>
 </template>
 
 <style scoped>
@@ -80,10 +75,7 @@ li {
   right: var(--space-4);
 }
 
-.large {
-  display: block;
-  max-width: 100%;
-  max-height: calc(100vh - 240px);
-  margin: 0 auto;
+.gone {
+  margin: auto;
 }
 </style>

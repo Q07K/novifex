@@ -1,11 +1,12 @@
 <script setup>
 // One line of work: a thought or a tool call. It opens to show everything about it.
-import { Ban, Bot, ChevronRight, CircleDashed, CirclePause, CircleSlash, CircleStop, FilePen, FileText, FolderTree, ListTodo, LoaderCircle, OctagonX, Search, SquareTerminal, Wrench } from '../ui/icons.js'
+import { Ban, Bot, ChevronRight, CircleDashed, CirclePause, CircleSlash, CircleStop, FilePen, FileText, FolderTree, ListTodo, OctagonX, Search, SquareTerminal, Wrench } from '../ui/icons.js'
 import { computed, inject } from 'vue'
 import { resultFromEngine } from '../engine-words.js'
 import { state } from '../store.js'
 import Button from '../ui/Button.vue'
 import Detail from './Detail.vue'
+import Dots from './Dots.vue'
 import { useFile } from './file-of.js'
 import { webAddress } from './markdown.js'
 import { piecesOf } from './pictures.js'
@@ -14,8 +15,13 @@ import { helperTitle, plainTitle, stateOf, valuesOf } from './rows.js'
 import { isInWork } from './status.js'
 import { linesSoFar, nameOf, t, titleOf, toolName } from './texts.js'
 
-const props = defineProps({ part: { type: Object, required: true } })
+const props = defineProps({
+  part: { type: Object, required: true },
+  /** The chat works on this right now. */
+  busy: Boolean,
+})
 const chat = inject('chat')
+const { time } = inject('now')
 const icons = { read: FileText, list: FolderTree, search: Search, write: FilePen, edit: FilePen, run: SquareTerminal, todo: ListTodo, helper: Bot }
 
 const call = computed(() => props.part.call)
@@ -81,11 +87,12 @@ const links = computed(() => {
   <div v-else class="step">
     <div class="line">
       <button type="button" class="row" :disabled="part.kind === 'asked'" :aria-expanded="part.kind === 'asked' ? null : open" @click="chat.toggle(key)">
-        <LoaderCircle v-if="at === 'running'" class="turning" :size="16" aria-hidden="true" />
-        <component :is="icons[call.tool] ?? Wrench" v-else :size="16" aria-hidden="true" />
+        <component :is="icons[call?.tool ?? part.tool] ?? Wrench" :size="16" aria-hidden="true" />
         <span class="name" :class="{ clip: !title[1] }" :title="title[1] ? null : title[0]">{{ title[0] }}</span>
         <span class="clip code" :title="title[1]">{{ title[1] }}</span>
-        <!-- Changes several times a second, which nobody wants to hear. -->
+        <Dots v-if="busy" />
+        <!-- These change all the time, which nobody wants to hear. -->
+        <span v-if="busy" class="state numbers" aria-live="off">{{ time }}</span>
         <span v-if="part.lines" class="state numbers" aria-live="off">{{ linesSoFar(part.lines) }}</span>
         <span v-if="at === 'failed'" class="state failed"><OctagonX :size="16" aria-hidden="true" />{{ t('failed') }}</span>
         <span v-else-if="at === 'denied'" class="state"><Ban :size="16" aria-hidden="true" />{{ t('denied') }}</span>
@@ -216,15 +223,5 @@ const links = computed(() => {
   padding: 0 var(--space-8) var(--space-8) var(--space-32);
   color: var(--color-text-muted);
   text-overflow: ellipsis;
-}
-
-.turning {
-  animation: turn 1s linear infinite;
-}
-
-@keyframes turn {
-  to {
-    rotate: 360deg;
-  }
 }
 </style>

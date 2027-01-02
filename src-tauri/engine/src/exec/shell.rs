@@ -55,7 +55,8 @@ impl Shell {
         }
     }
 
-    fn command(&self, line: &str) -> Command {
+    /// What runs one line in it.
+    pub fn command(&self, line: &str) -> Command {
         match self {
             Self::Bash(path) => {
                 let mut c = Command::new(path);

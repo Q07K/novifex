@@ -140,7 +140,7 @@ const from = (mark = -1) => (mark >= 0 ? `${props.at.path}:${lineOf(shown.value.
 }
 
 .notes > * {
-  margin: var(--space-8) var(--space-12);
+  margin: var(--space-8) var(--space-16);
 }
 
 .shown {

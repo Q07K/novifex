@@ -3,6 +3,7 @@
 use super::server;
 use super::skill::{self, Skill, tidy};
 use crate::exec::{Folder, Text};
+use crate::hooks::{self, Found, Unused, Why};
 use novifex_wire::extend::McpServer;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -10,8 +11,7 @@ use std::time::{Duration, Instant};
 
 const MANIFESTS: [&str; 2] = [".novifex-plugin/plugin.json", ".claude-plugin/plugin.json"];
 /// Parts we do not use: our word, the folder or file, and the key in the manifest.
-const LEFT_OUT: [(&str, &str, &str); 5] = [
-    ("hooks", "hooks", "hooks"),
+const LEFT_OUT: [(&str, &str, &str); 4] = [
     ("commands", "commands", "commands"),
     ("agents", "agents", "agents"),
     ("lsp", ".lsp.json", "lspServers"),
@@ -32,6 +32,7 @@ pub struct Plugin {
     pub skills: Vec<Skill>,
     /// Their names start with the name of the plugin.
     pub servers: Vec<McpServer>,
+    pub hooks: Found,
     pub left_out: Vec<String>,
     pub problem: Option<String>,
 }
@@ -72,6 +73,7 @@ pub fn all(home: &Path) -> Vec<Plugin> {
             about: String::new(),
             skills: Vec::new(),
             servers: Vec::new(),
+            hooks: Found::default(),
             left_out: Vec::new(),
             problem: Some(why),
         });
@@ -83,12 +85,21 @@ pub fn all(home: &Path) -> Vec<Plugin> {
         for server in &mut plugin.servers {
             server.name = format!("{}:{}", plugin.name, server.name);
         }
+        for hook in &mut plugin.hooks.hooks {
+            hook.plugin = plugin.name.clone();
+        }
+        let in_skills = plugin.skills.iter().filter(|skill| skill.hooks);
+        plugin.hooks.unused.extend(in_skills.map(|skill| Unused {
+            on: String::new(),
+            what: skill.name.clone(),
+            why: Why::Skill,
+        }));
         plugin
     };
     names.into_iter().map(one).collect()
 }
 
-fn json(folder: &Folder, path: &str) -> Result<Value, String> {
+pub fn json(folder: &Folder, path: &str) -> Result<Value, String> {
     let at = folder.place(path)?;
     if !at.inside {
         return Err(format!("{path} leads out of the plugin."));
@@ -162,6 +173,7 @@ fn read(root: &Path) -> Result<Plugin, String> {
             Err(why) => problem = Some(why),
         }
     }
+    let hooks = hooks::read(&folder, &about, "");
     let left_out = LEFT_OUT
         .iter()
         .filter(|(_, path, key)| there(path) || !about[key].is_null())
@@ -173,7 +185,8 @@ fn read(root: &Path) -> Result<Plugin, String> {
         skills,
         servers,
         left_out: left_out.collect(),
-        problem,
+        problem: problem.or_else(|| hooks.problem.clone()),
+        hooks,
     })
 }
 
@@ -283,6 +296,14 @@ mod tests {
             r#"{"mcpServers": {"s": {"command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/s.js"]}}}"#,
         );
         from.write("commands/c.md", "x");
+        from.write(
+            "h.json",
+            r#"{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "x"}]}]}}"#,
+        );
+        from.write(
+            "skills/b/SKILL.md",
+            "---\ndescription: B.\nhooks:\n  Stop:\n    - x\n---\nDo b.",
+        );
         from.write(".git/config", "x");
         assert_eq!(add(home.path(), from.path()).unwrap(), "My-tools");
         let copy = home.path().join("plugins/My-tools");
@@ -298,7 +319,19 @@ mod tests {
         assert_eq!(plugin.skills[0].name, "My-tools:a");
         assert_eq!(plugin.servers[0].name, "My-tools:s");
         assert!(plugin.servers[0].args[0].contains("My-tools"));
-        assert_eq!(plugin.left_out, ["hooks", "commands"]);
+        assert_eq!(plugin.left_out, ["commands"]);
+        assert_eq!(plugin.hooks.hooks[0].plugin, "My-tools");
+        assert_eq!(
+            plugin.hooks.hooks[0].root,
+            Folder::open(&copy).unwrap().root()
+        );
+        let unused: Vec<_> = plugin
+            .hooks
+            .unused
+            .iter()
+            .map(|u| (u.what.as_str(), u.why))
+            .collect();
+        assert_eq!(unused, [("My-tools:b", Why::Skill)]);
         // The copy does not follow the original until it is added again.
         from.write("skills/a/SKILL.md", "Something else.");
         assert_eq!(all(home.path())[0].skills[0].text, "Do a.");

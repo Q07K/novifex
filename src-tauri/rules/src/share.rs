@@ -1,7 +1,8 @@
 //! What a request is made of, share by share, and how the guess for each is fitted to what the server counted.
 
 use crate::context::{
-    CLEARED, CUT, GO_ON, Sent, TAKEN, UNSEEN, cleared, look, scale, weigh, weigh_call, weigh_tool,
+    CLEARED, CUT, GO_ON, Sent, TAKEN, UNSEEN, cleared, from_hook, look, scale, weigh, weigh_call,
+    weigh_tool,
 };
 use crate::record::{Call, Chat, Line, Nudge, Picture, Tool, Usage, Why};
 use std::collections::{HashMap, HashSet};
@@ -31,6 +32,7 @@ pub enum What<'a> {
     /// A call, or the result of this call.
     Call(&'a Call),
     Nudge(Nudge, &'a str),
+    Hook(&'a str),
     GoOn,
     Summary(&'a str),
 }
@@ -177,22 +179,35 @@ pub fn shares(chat: &Chat) -> Vec<Share<'_>> {
         }
     }
     let hidden = chat.live().any(|(_, line)| matches!(line, Line::Hidden));
-    all.said(1, chat.first().as_str(), chat.pictures(), !hidden);
+    let Sent {
+        gone,
+        shown,
+        taken,
+        barred,
+    } = Sent::of(chat);
+    let pictures = if barred.contains(&1) {
+        &[]
+    } else {
+        chat.pictures()
+    };
+    all.said(1, chat.opening(), pictures, !hidden);
     let notes = summed(chat);
     if let Some((line, _, text)) = notes {
         all.user(What::Summary(text), line, text);
     }
     let from = notes.map_or(2, |(_, upto, _)| upto);
-    let Sent { gone, shown, taken } = Sent::of(chat);
     let mut calls: HashMap<u32, &Call> = HashMap::new();
     let mut open: HashSet<u32> = HashSet::new();
     // Messages that were typed while tools ran belong after their answers.
     let mut held: Vec<(usize, &Line)> = Vec::new();
     // The pictures that tools took come after all answers, too.
     let mut looks: Vec<(usize, &Call, u32)> = Vec::new();
-    for (n, line) in chat.live().filter(|(n, _)| *n >= from) {
+    let sent = chat
+        .live()
+        .filter(|(n, _)| *n >= from && !barred.contains(n));
+    for (n, line) in sent {
         match line {
-            Line::Said { .. } | Line::Nudged { .. } => held.push((n, line)),
+            Line::Said { .. } | Line::Nudged { .. } | Line::Hooked { .. } => held.push((n, line)),
             Line::Replied {
                 text, calls: new, ..
             } => {
@@ -236,6 +251,9 @@ pub fn shares(chat: &Chat) -> Vec<Share<'_>> {
                 match line {
                     Line::Said { text, pictures } => all.said(n, text, pictures, n > shown),
                     Line::Nudged { why, text } => all.user(What::Nudge(*why, text), n, text),
+                    Line::Hooked { event, from, text } => {
+                        all.user(What::Hook(text), n, &from_hook(event, from, text));
+                    }
                     _ => {}
                 }
             }
@@ -410,7 +428,9 @@ pub fn summed_up(chat: &Chat) -> (usize, u32) {
     };
     let before: u32 = older().map(|(n, line)| sent.weight(n, line)).sum();
     (
-        older().filter(|(_, line)| is_message(line)).count(),
+        older()
+            .filter(|(n, line)| is_message(line) && !sent.barred.contains(n))
+            .count(),
         before.saturating_sub(weigh(notes)),
     )
 }

@@ -2,22 +2,24 @@
 // The messages of a chat. It opens at the end, builds older rows only when someone scrolls to them, follows new text
 // while the person is at the end, and stays where it is otherwise.
 import { ArrowDown, MessageCircleQuestionMark, Reply as ReplyIcon } from '../ui/icons.js'
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, toRaw, useTemplateRef, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, toRaw, useTemplateRef, watch } from 'vue'
 import Box from '../comments/Box.vue'
 import { waitingIn } from '../comments/sent.js'
 import { fromEngine } from '../engine-words.js'
 import { startDrag } from '../pieces.js'
 import Banner from '../ui/Banner.vue'
 import Button from '../ui/Button.vue'
+import AtWork from './AtWork.vue'
 import Made from './Made.vue'
 import { byCommands, turnsIn, withMade } from './made.js'
 import Note from './Note.vue'
 import { t as tp } from './pictures.js'
 import Reply from './Reply.vue'
 import Report from './Report.vue'
-import { hasPictures, isEmpty, isReply, ownStart, toRows, withDraft, withHelpers } from './rows.js'
+import { busyIn, hasPictures, isEmpty, isReply, ownStart, toRows, withDraft, withHelpers, workPlace } from './rows.js'
 import { quoteOf } from './said.js'
 import Said from './Said.vue'
+import { useStatus } from './status.js'
 import { t } from './texts.js'
 import Work from './Work.vue'
 
@@ -94,7 +96,8 @@ onBeforeUnmount(() => ENDS.forEach((name) => removeEventListener(name, letGo)))
 
 function toEnd() {
   atEnd.value = true
-  outer.value.scrollTop = outer.value.scrollHeight
+  // The height of what is inside, as the talk that slides up for a new message makes the page longer for that moment.
+  outer.value.scrollTop = inner.value.offsetHeight - outer.value.clientHeight + 1
 }
 
 async function older() {
@@ -212,6 +215,10 @@ function dragText(event) {
 
 // What can be done after the work ended early
 const last = computed(() => rows.value.at(-1))
+const now = useStatus(() => props.view)
+provide('now', now)
+const { trouble } = now
+const place = computed(() => workPlace(props.view.card.state, last.value))
 const rests = computed(() => !props.working && ['failed', 'stopped'].includes(props.view.card.state))
 /** The server refuses every request as long as there is a picture in it. */
 const offersWithout = computed(() => last.value?.kind === 'failed' && last.value.pictures && hasPictures(toRaw(props.view.items)))
@@ -246,9 +253,9 @@ defineExpose({ toEnd, goTo })
         <slot name="start" />
         <div v-for="(row, n) in shown" :key="row.key" class="item" :class="{ found: row.key === found }">
           <Said v-if="row.kind === 'said'" :row="row" />
-          <Reply v-else-if="row.kind === 'reply'" :row="row" :between="shown[n + 1]?.kind === 'work'" :resumable="rests && row === last" />
+          <Reply v-else-if="row.kind === 'reply'" :row="row" :between="shown[n + 1]?.kind === 'work'" :resumable="rests && row === last"><AtWork v-if="place === 'reply' && row === last" :view="view" below /></Reply>
           <Report v-else-if="row.kind === 'helper'" :row="row" />
-          <Work v-else-if="row.kind === 'work'" :row="row" :live="working && row === last" />
+          <Work v-else-if="row.kind === 'work'" :row="row" :live="working && row === last" :busy="place === 'step' && row === last ? busyIn(row.parts, view.card.state) : null" />
           <Banner v-else-if="row.kind === 'failed' && row === last" class="failed" tone="danger" :text="fromEngine(row.text)">
             <div v-if="rests" class="ways">
               <Button v-if="offersWithout" @click="emit('continue', true)">{{ tp('without') }}</Button>
@@ -259,6 +266,7 @@ defineExpose({ toEnd, goTo })
           <Made v-else-if="row.kind === 'made'" :row="row" />
           <Note v-else :row="row" />
         </div>
+        <AtWork v-if="place === 'end' || (trouble && place !== 'reply')" class="next" :view="view" :bare="place !== 'end'" />
         <div v-if="rests && last?.kind !== 'failed'" class="rest">
           <span v-if="!isTold" class="muted">{{ t('interrupted') }}</span>
           <Button @click="emit('continue', false)">{{ t('goOn') }}</Button>
@@ -353,8 +361,13 @@ defineExpose({ toEnd, goTo })
 }
 
 /* Shown when they are needed, but always there for the keyboard and for screen readers. */
-.item:not(:hover, :focus-within) :deep(.actions > *) {
+.item:not(:hover, :focus-within) :deep(.actions > :not(.at-work)) {
   opacity: 0;
+}
+
+/* In line with the icons of the steps. */
+.next {
+  padding: var(--space-4) var(--space-8);
 }
 
 .rest {

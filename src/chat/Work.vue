@@ -1,6 +1,6 @@
 <script setup>
-// Thoughts and tool calls in a row. More than one become a single line that opens. While the chat works, the newest one
-// stays visible below it.
+// Thoughts and tool calls in a row. More than one become a single line that opens. While the chat works, the one at work
+// or the newest stays visible below it.
 import { ChevronRight, ListChecks } from '../ui/icons.js'
 import { computed, inject } from 'vue'
 import { count } from './rows.js'
@@ -8,10 +8,15 @@ import { isInWork } from './status.js'
 import Step from './Step.vue'
 import { t } from './texts.js'
 
-const props = defineProps({ row: { type: Object, required: true }, live: Boolean })
+const props = defineProps({
+  row: { type: Object, required: true },
+  live: Boolean,
+  /** The part that is at work. */
+  busy: { type: Object, default: null },
+})
 const chat = inject('chat')
 const open = computed(() => chat.opened.has(props.row.key))
-const shown = computed(() => (open.value || props.row.parts.length === 1 ? props.row.parts : props.live ? props.row.parts.slice(-1) : []))
+const shown = computed(() => (open.value || props.row.parts.length === 1 ? props.row.parts : props.live ? [props.busy ?? props.row.parts.at(-1)] : []))
 
 const summary = computed(() => {
   const all = count(props.row.parts, isInWork(chat.view.value.card))
@@ -32,7 +37,7 @@ const summary = computed(() => {
       <span class="clip">{{ summary }}</span>
       <ChevronRight class="chevron" :class="{ open }" :size="16" aria-hidden="true" />
     </button>
-    <div v-if="shown.length" :class="{ inner: row.parts.length > 1 }"><Step v-for="part in shown" :key="part.key" :part="part" /></div>
+    <div v-if="shown.length" :class="{ inner: row.parts.length > 1 }"><Step v-for="part in shown" :key="part.key" :part="part" :busy="part === busy" /></div>
   </div>
 </template>
 

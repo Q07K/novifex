@@ -27,7 +27,8 @@ const quote = () => quoteOf(props.row.text, t('fromReply'))
     <p v-if="cut && !(resumable && row.cut === 'person' && row.text)" class="cut caption muted"><component :is="row.cut === 'person' ? CirclePause : row.cut === 'length' ? TriangleAlert : OctagonX" :size="16" aria-hidden="true" />{{ cut }}</p>
     <!-- The place is kept while the text is written, or the end would jump when it is finished. -->
     <div v-if="row.text" class="actions" :class="{ between }">
-      <template v-if="!row.live">
+      <slot v-if="row.live" />
+      <template v-else>
         <Copy :text="row.text" />
         <Button kind="quiet" size="small" :icon="MessageCirclePlus" :label="t('quoteDrag')" draggable="true" @dragstart="startDrag($event, quote())" @click="chat.quote(quote())" />
         <Button v-if="chat.fork" kind="quiet" size="small" :icon="GitFork" :label="t('forkAbout')" @click="chat.fork(row.line)" />

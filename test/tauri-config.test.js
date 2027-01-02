@@ -22,6 +22,8 @@ test('the page blocks every source it does not need', async () => {
   // Nothing is fetched from the web. These two addresses are the way to our own Rust code.
   assert.deepEqual(rule('connect-src'), ["'self'", 'ipc:', 'http://ipc.localhost'])
   assert.deepEqual(rule('frame-src'), ["'self'"])
+  // A film or a sound is only what the page itself has put together, see files/media.js.
+  assert.deepEqual(rule('media-src'), ['blob:'])
 })
 
 test('the screens and the engine speak the same version', async () => {

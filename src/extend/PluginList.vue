@@ -12,6 +12,7 @@ import Button from '../ui/Button.vue'
 import Dialog from '../ui/Dialog.vue'
 import Empty from '../ui/Empty.vue'
 import { words } from '../words.js'
+import { runs } from './hooks.js'
 import Item from './Item.vue'
 import PluginDetails from './PluginDetails.vue'
 
@@ -24,7 +25,7 @@ const props = defineProps({
 const emit = defineEmits(['turn', 'changed'])
 const t = words({
   en: {
-    intro: 'A plugin is a folder that brings skills and MCP servers together. Novifex copies it and uses these two. It never runs the hooks, commands or agents of a plugin.',
+    intro: 'A plugin is a folder that brings skills, MCP servers and hooks together. Novifex copies it and uses these three. It does not use the commands or agents of a plugin. Hooks follow the rules of Claude Code.',
     add: 'Add from a folder',
     empty: 'No plugins yet',
     emptyText: 'Choose the folder of a plugin on this computer. It holds a .claude-plugin or .novifex-plugin folder. It stays off until you have seen what it brings.',
@@ -33,7 +34,8 @@ const t = words({
     cannot: 'This folder could not be added',
     off: 'Off',
     broken: 'Has a problem',
-    brings: '{skills} skills, {mcp} MCP servers',
+    wait: 'Hooks need your permission',
+    brings: '{skills} skills, {mcp} MCP servers, {hooks} hooks',
     from: 'Copied from {source}',
     details: 'What it brings',
     remove: 'Remove',
@@ -42,7 +44,7 @@ const t = words({
     cancel: 'Cancel',
   },
   ko: {
-    intro: '플러그인은 스킬과 MCP 서버를 함께 담은 폴더입니다. Novifex는 폴더를 복사해 이 둘만 쓰고, 플러그인의 훅, 명령, 에이전트는 실행하지 않습니다.',
+    intro: '플러그인은 스킬, MCP 서버, 훅을 함께 담은 폴더입니다. Novifex는 폴더를 복사해 이 셋을 쓰고, 플러그인의 명령과 에이전트는 쓰지 않습니다. 훅은 Claude Code의 규격을 따릅니다.',
     add: '폴더에서 추가',
     empty: '아직 플러그인이 없습니다',
     emptyText: '이 컴퓨터에 있는 플러그인 폴더를 고르세요. 안에 .claude-plugin이나 .novifex-plugin 폴더가 있습니다. 무엇이 들어 있는지 보고 켜기 전에는 꺼져 있습니다.',
@@ -51,7 +53,8 @@ const t = words({
     cannot: '이 폴더는 추가하지 못했습니다',
     off: '꺼짐',
     broken: '문제 있음',
-    brings: '스킬 {skills}개, MCP 서버 {mcp}개',
+    wait: '훅 허락 필요',
+    brings: '스킬 {skills}개, MCP 서버 {mcp}개, 훅 {hooks}개',
     from: '{source}에서 복사함',
     details: '들어 있는 것',
     remove: '지우기',
@@ -109,11 +112,12 @@ function turn(on) {
           <h3>{{ plugin.name }}</h3>
           <span v-if="plugin.version" class="muted caption numbers">{{ plugin.version }}</span>
           <Badge v-if="!plugin.on">{{ t('off') }}</Badge>
+          <Badge v-if="plugin.hooks_wait" tone="warning">{{ t('wait') }}</Badge>
           <Badge v-if="plugin.problem" tone="warning">{{ t('broken') }}</Badge>
         </template>
         <p v-if="plugin.about">{{ plugin.about }}</p>
         <p v-if="plugin.problem">{{ fromEngine(plugin.problem) }}</p>
-        <p class="muted caption">{{ t('brings', plugin) }}</p>
+        <p class="muted caption">{{ t('brings', { ...plugin, hooks: runs(plugin).length }) }}</p>
         <p v-if="plugin.source" class="muted caption path">{{ t('from', plugin) }}</p>
         <template #controls>
           <Button @click="looking = plugin.name">{{ t('details') }}</Button>
@@ -128,6 +132,7 @@ function turn(on) {
       :servers="all.mcp.filter((mcp) => mcp.from === details.name)"
       @close="looking = ''"
       @turn="turn"
+      @hooks="(on) => emit('turn', 'hooks', looking, on)"
     />
     <Dialog v-if="removing" :title="t('removeTitle', { name: removing })" @close="removing = ''">
       <p>{{ t('removeText') }}</p>

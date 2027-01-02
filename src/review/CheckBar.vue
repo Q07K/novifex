@@ -144,8 +144,7 @@ const bring = () => addPiece(props.chat, piece({ kind: 'error', title: t('title'
 .check {
   display: grid;
   gap: var(--space-8);
-  padding: var(--space-8) var(--space-16);
-  border-block-start: var(--border-thin) solid var(--color-border);
+  padding-block: var(--space-8) var(--space-16);
 }
 
 form,

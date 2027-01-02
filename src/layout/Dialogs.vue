@@ -5,7 +5,7 @@ import { ask } from '../engine.js'
 import { programsOf } from '../panes.js'
 import ProjectDelete from '../projects/ProjectDelete.vue'
 import ProjectEdit from '../projects/ProjectEdit.vue'
-import { nameOf } from '../projects/projects.js'
+import { keepWithout, nameOf } from '../projects/projects.js'
 import { attempt, notice, state } from '../store.js'
 import Button from '../ui/Button.vue'
 import Dialog from '../ui/Dialog.vue'
@@ -39,6 +39,7 @@ async function remove() {
   busy.value = true
   await attempt(async () => {
     const gone = [...family.value, card].map(({ id }) => id)
+    await keepWithout(card)
     for (const id of gone) await ask('chat', 'remove', { chat: id })
     notice(t('removed', { title: card.title }), 'done', { act: { label: t('back'), run: () => attempt(async () => {
       for (const id of gone.toReversed()) await ask('chat', 'unremove', { chat: id })

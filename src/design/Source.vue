@@ -27,7 +27,7 @@ defineExpose({ goTo })
 <template>
   <div class="source">
     <div class="numbers" aria-hidden="true"><pre :style="{ transform: `translateY(${-top}px)` }">{{ numbers }}</pre></div>
-    <textarea ref="area" v-model="text" :aria-label="label" spellcheck="false" autocapitalize="off" wrap="off" @scroll="top = area.scrollTop" @keydown.ctrl.s.prevent="emit('save')" />
+    <textarea ref="area" class="fills" v-model="text" :aria-label="label" spellcheck="false" autocapitalize="off" wrap="off" @scroll="top = area.scrollTop" @keydown.ctrl.s.prevent="emit('save')" />
   </div>
 </template>
 
@@ -57,9 +57,5 @@ textarea {
   font: var(--text-code);
   tab-size: 2;
   resize: none;
-}
-
-textarea:focus-visible {
-  outline-offset: -2px;
 }
 </style>

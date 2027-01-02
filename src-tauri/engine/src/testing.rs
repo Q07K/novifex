@@ -34,6 +34,11 @@ impl Temp {
         }
     }
 
+    /// A folder that another program has made for its tests.
+    pub fn at(path: PathBuf) -> Self {
+        Self(path)
+    }
+
     pub fn path(&self) -> &Path {
         &self.0
     }
@@ -96,6 +101,11 @@ pub enum Say {
 impl FakeModel {
     /// When the replies run out, every further request gets the last one again.
     pub fn new(window: u32, replies: Vec<Say>) -> Self {
+        Self::made_by("somebody", window, replies)
+    }
+
+    /// The same behind the name of a real program, for example "vllm".
+    pub fn made_by(maker: &'static str, window: u32, replies: Vec<Say>) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = format!("http://{}/v1", listener.local_addr().unwrap());
         let seen = Arc::new(Mutex::new(Vec::new()));
@@ -107,7 +117,8 @@ impl FakeModel {
                     continue;
                 };
                 if path.ends_with("/models") {
-                    let list = json!({"data": [{"id": "fake", "max_model_len": window}]});
+                    let model = json!({"id": "fake", "owned_by": maker, "max_model_len": window});
+                    let list = json!({ "data": [model] });
                     respond(&stream, 200, "application/json", &list.to_string());
                 } else if path.ends_with("/chat/completions") {
                     kept.lock().unwrap().push(body);

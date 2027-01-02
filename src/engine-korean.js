@@ -71,6 +71,7 @@ export const sentences = {
   'tool call id {id} was used before': '이미 쓴 도구 호출 번호입니다({id}번)',
   'cannot go back to line {to}': '{to}번째 줄로 돌아갈 수 없습니다',
   'cannot summarise up to line {upto}': '{upto}번째 줄까지 요약할 수 없습니다',
+  'line {line} is no message': '{line}번째 줄은 메시지가 아닙니다',
 
   // engine/src/drive.rs
   'The server keeps refusing the request as too long. Check the size of its context window.': '요청이 너무 길다며 서버가 계속 받지 않습니다. 서버의 컨텍스트 크기를 확인하세요.',
@@ -106,7 +107,7 @@ export const sentences = {
   'The model server of this chat is no longer in your settings, so nothing was sent. Choose another model.': '이 채팅이 쓰던 모델 서버를 지워서 아무것도 보내지 않았습니다. 다른 모델을 고르세요.',
   'The settings could not be saved: {e}': '설정을 저장하지 못했습니다: {e}',
   '"{key}" in your settings is not used, because it has a mistake.': '내 설정의 "{key}" 값이 잘못되어서 쓰지 않습니다. 설정에서 다시 정해 주세요.',
-  '"{key}" in the settings of this project is not used. A project can only make things stricter.': '이 프로젝트 설정의 "{key}" 값은 쓰지 않습니다. 프로젝트 설정은 규칙을 더 엄하게만 바꿀 수 있습니다.',
+  '"{key}" in the settings of this project is not used. A project can only make things stricter.': '이 프로젝트 폴더에 든 설정 파일의 "{key}" 값은 쓰지 않습니다. 폴더의 설정 파일은 규칙을 더 엄하게만 바꿀 수 있습니다.',
 
   // engine/src/memory.rs
   'The note needs a name.': '메모에 이름이 없습니다. 이름을 적어 주세요.',
@@ -306,9 +307,10 @@ export const sentences = {
   'Another skill with this name goes first.': '이름이 같은 다른 스킬을 먼저 씁니다.',
   'It has changed since you allowed it. Read it and allow it again if you still want it.': '허용한 뒤에 내용이 바뀌었습니다. 읽어 보고, 계속 쓰려면 다시 허용하세요.',
   'These skills of the project have changed since you allowed them: {}. The model gets them again when you allow them under Extensions.': '허용한 뒤에 내용이 바뀐 프로젝트 스킬이 있습니다: {0}. "확장"에서 다시 허용하면 모델이 쓸 수 있습니다.',
+  'The hooks of these plugins wait for your permission, so they do not run: {}. You find them under Extensions.': '허용을 기다리느라 돌지 않는 플러그인 훅이 있습니다: {0}. "확장"에서 확인하고 허용할 수 있습니다.',
   'There is no such plugin.': '플러그인을 찾을 수 없습니다. 이미 지웠을 수 있습니다.',
   'There is no such server.': 'MCP 서버를 찾을 수 없습니다. 이미 지웠을 수 있습니다.',
-  'Turn on its plugin first.': '이 서버가 들어 있는 플러그인을 먼저 켜세요.',
+  'Turn on its plugin first.': '플러그인을 먼저 켜세요.',
   '"{kind}" cannot be turned on or off.': '"{kind}" 항목은 켜거나 끌 수 없습니다.',
 
   // engine/src/extend/state.rs
@@ -319,6 +321,27 @@ export const sentences = {
   'Its SKILL.md is far too long.': 'SKILL.md가 너무 깁니다.',
   'Its SKILL.md holds no instructions.': 'SKILL.md에 할 일을 적은 글이 없습니다.',
   'It has no description, so the model cannot know when to use it.': '설명(description)이 없어서 모델이 언제 써야 할지 모릅니다.',
+
+  // engine/src/hooks
+  'There is no list of hooks in its file for them.': '훅을 적는 파일에 훅 목록이 없습니다.',
+  'It needs bash, and there is none on this computer.': '이 훅에는 bash가 필요한데 이 컴퓨터에 없습니다. Git for Windows를 설치하면 생깁니다.',
+  'The hook of {plugin} for {on} failed: {why}': '{plugin} 플러그인의 {on} 훅이 실패했습니다: {why!}',
+  '{said} (exit code {code})': '{said}(종료 코드 {code})',
+  'it ended with exit code {code}': '끝났을 때의 종료 코드가 {code}입니다',
+  'it took longer than {} seconds': '{0}초가 넘게 걸려 끝냈습니다',
+  'Only {MOST} of the {size} characters from the hook of {plugin} for {on} go to the model.': '{plugin} 플러그인의 {on} 훅이 {size}자를 남겼습니다. 모델에게는 {MOST}자까지만 보냅니다.',
+  'A hook of {plugin} wants to change the result of a tool, but Novifex cannot change the result. The model got it as it was.': '{plugin} 플러그인의 훅이 도구의 결과를 바꾸려 했지만 Novifex는 바꿀 수 없습니다. 모델은 원래 결과를 받았습니다.',
+  'The hook wants another input for this tool, but Novifex cannot change the input. So it did not run.': '훅이 도구에 넘길 내용을 바꾸려 했지만 Novifex는 바꿀 수 없어서 도구를 돌리지 않았습니다.',
+  'No reason was given.': '까닭은 알려 주지 않았습니다.',
+  'Blocked by the hook of {plugin}: {why}': '{plugin} 플러그인의 훅이 이 메시지를 막았습니다: {why!}',
+  'Ended by the hook of {plugin}: {why}': '{plugin} 플러그인의 훅이 일을 끝냈습니다: {why!}',
+  'Asked for by the hook of {plugin}: {reason}': '{plugin} 플러그인의 훅이 확인을 요청했습니다: {reason!}',
+  'Hooks have woken this chat {MOST_WAKES} times in a row. It rests now until you write something.': '훅이 쉬는 채팅을 연달아 {MOST_WAKES}번 깨워서 여기서 멈췄습니다. 메시지를 보내면 이어집니다.',
+  'Hooks have kept this work from ending {MOST_STOPS} times in a row. It ends now all the same.': '훅이 일을 끝내지 못하게 한 것이 연달아 {MOST_STOPS}번이라 여기서 끝냈습니다.',
+  'The hooks for {} say more than there is room for. The model does not get all of it.': '{0} 훅이 남긴 글이 너무 길어서 모델에게는 일부만 보냅니다.',
+  'The chat could not be written down for hooks, so they may miss something: {e}': '훅이 읽을 대화 기록을 쓰지 못했습니다. 훅이 놓치는 내용이 있을 수 있습니다: {e!}',
+  'No hook had seen this message yet, so nobody else got it.': '훅이 아직 확인하지 않은 메시지라서 다른 곳에 보내지 않았습니다.',
+  'Hook of {}: {}': '{0} 플러그인의 훅: {1}',
 
   // engine/src/extend/plugin.rs
   '{path} leads out of the plugin.': '{path} 파일은 플러그인 폴더 밖에 있습니다.',
@@ -523,6 +546,8 @@ export const results = {
   '[Not run: the results above already fill this step. Write down what you need from them, then call this again.]': '[실행하지 않음: 앞의 결과만으로 이번 단계가 가득 찼습니다. 앞의 결과를 정리한 뒤에 다시 하면 됩니다.]',
   '[Not run: what this would replace is not the same any more. Send the call again, so that the user sees it.]': '[실행하지 않음: 그사이에 바꿀 내용이 달라졌습니다. 달라진 내용으로 다시 물어봐야 합니다.]',
   '[Not run: this path leads to {}. Send the call again with that path, so that the user sees it.]': '[실행하지 않음: 이 경로는 실제로 다른 곳으로 이어집니다: {0}. 그 경로로 다시 물어봐야 합니다.]',
+  '[Blocked by the hook of {plugin}: {why}]': '[{plugin} 플러그인의 훅이 막음: {why!}]',
+  '[Not run: the hook of {plugin} wants the user to decide, but this chat can only look and does not ask. {reason}]': '[실행하지 않음: {plugin} 플러그인의 훅이 확인을 요청했지만, 보기만 하는 채팅이라 묻지 않습니다. {reason!}]',
   '[Not allowed: {reason}]': '[허용되지 않음: {reason!}]',
   '[Not allowed: this task needs only the files in its folder.]': '[허용되지 않음: 이 시험은 폴더 안의 파일만으로 합니다.]',
   '[The user did not allow this. Find another way or ask them.]': '[허용하지 않아서 실행하지 않았습니다.]',
@@ -660,8 +685,8 @@ function find(lines, text, again) {
 /** Between the items of a list, but not inside of rgb(1, 2, 3). */
 const COMMA = /(, (?![^()]*\))| (?=and \d+ more$))/
 
-/** What stands between two texts: "a.txt (why), b.txt (why)", "a.txt: why", and the end of a line or a sentence. */
-const BETWEEN = [/(?<=\))(, )/, /( \((?=.*\)$)|\)$)/s, /(?<=^(?:(?!: ).)*)(: )/s, /(\n|(?<=[.?]) )/]
+/** What stands between two texts: the end of a line, "a.txt (why), b.txt (why)", "a.txt: why", and the end of a sentence. */
+const BETWEEN = [/(\n)/, /(?<=\))(, )/, /( \((?=.*\)$)|\)$)/s, /(?<=^(?:(?!: ).)*)(: )/s, /((?<=[.?]) )/]
 
 const partByPart = (text, between, translate) => text.split(between).map((part, n) => (n % 2 ? part : translate(part))).join('')
 const itemToKorean = (item) => find(known.items, item, toKorean) ?? item

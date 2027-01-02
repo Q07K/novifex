@@ -9,10 +9,13 @@ pub mod record;
 pub mod repeat;
 pub mod route;
 pub mod share;
+pub mod suggest;
 pub mod title;
 pub mod todo;
 
 #[cfg(test)]
 mod endless_tests;
+#[cfg(test)]
+mod hook_tests;
 #[cfg(test)]
 mod memory_tests;

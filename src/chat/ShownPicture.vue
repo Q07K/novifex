@@ -77,9 +77,9 @@ onBeforeUnmount(() => clearInterval(timer))
     </template>
     <Look v-if="large && picture" :name="title" :picture="picture" @close="large = false">
       <template #tools>
-        <Button v-if="file" :icon="FileText" @click="(large = false), show()">{{ t('openFile') }}</Button>
+        <Button v-if="file" kind="quiet" :icon="FileText" :label="t('openFile')" @click="(large = false), show()" />
         <CopyPicture :picture="picture" />
-        <Button v-if="file && explore" :icon="FolderOpen" @click="attempt(explore)">{{ t('explore') }}</Button>
+        <Button v-if="file && explore" kind="quiet" :icon="FolderOpen" :label="t('explore')" @click="attempt(explore)" />
       </template>
     </Look>
   </span>

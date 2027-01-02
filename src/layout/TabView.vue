@@ -10,13 +10,12 @@ import Empty from '../ui/Empty.vue'
 import { words } from '../words.js'
 import { drag } from './drag.js'
 import { rememberPlace } from './keyboard.js'
-import { BAR } from './layout.js'
 import { standing } from './spread.js'
 
 const props = defineProps({
   /** { id, at, unsaved, begins } of layout.js. */
   tab: { type: Object, required: true },
-  /** Its place, or undefined while another tab is in front. */
+  /** The place of its page, or undefined while another tab is in front. */
   box: { type: Object, default: undefined },
 })
 
@@ -35,7 +34,7 @@ const runs = ref(false)
 watch(runs, (now) => (props.tab.runs = now))
 provide('tab', reactive({ id: props.tab.id, shown: visible, unsaved, runs }))
 
-/** For the spread of the colour of the tab, see style.css. */
+/** For the spread of the colour of the tab, see spread.css. */
 const under = computed(() => {
   const at = standing[props.tab.id]
   return at && { '--shown-x': `${at.x}px`, '--shown-w': `${at.w}px` }
@@ -48,7 +47,7 @@ const place = ref({})
 watch(() => props.box, (box) => {
   if (!box) return
   made.value = true
-  place.value = { left: `${box.x}px`, top: `${box.y + BAR + 1}px`, width: `${box.w}px`, height: `${box.h - BAR - 1}px` }
+  place.value = { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` }
 }, { immediate: true })
 
 const view = useTemplateRef('view')

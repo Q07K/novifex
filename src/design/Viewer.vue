@@ -155,20 +155,22 @@ hearKeys(root, (event) => {
     </div>
     <div class="body" :class="{ open: checking }">
       <div class="page">
-        <Stage ref="stage" v-model:scale="scale" :page="page" :title="title" :dark="view.dark" :width="view.width" :go="go" @said="hear">
-          <template #default="{ place, room }">
-            <OnPage
-              v-if="picking && (picked.length || pin)" :board="board" :picked="picked" :at="spot" :left="over" :pin="pin" :place="place" :room="room" :own="chat" :folder="folder" :make="make" :found="found"
-              @step="stage.tell({ go: $event })" @close="done({ clear: true })" @posted="done({ hold: $event })" @waits="done({ clear: true })"
-            >
-              <details v-if="next && picked.length === 1" class="fold">
-                <summary><ChevronRight :size="16" aria-hidden="true" />{{ t('change') }}</summary>
-                <Pointed :picked="picked" :source="source" :changes="changes" :next="next" @change="change" />
-              </details>
-            </OnPage>
-          </template>
-        </Stage>
-        <Bar v-if="picking" :board="board" :lost="lost" :own="chat" :folder="folder" @stop="picking = false" @open="stage.tell({ open: $event })" />
+        <div class="paper">
+          <Stage ref="stage" v-model:scale="scale" :page="page" :title="title" :dark="view.dark" :width="view.width" :go="go" @said="hear">
+            <template #default="{ place, room }">
+              <OnPage
+                v-if="picking && (picked.length || pin)" :board="board" :picked="picked" :at="spot" :left="over" :pin="pin" :place="place" :room="room" :own="chat" :folder="folder" :make="make" :found="found"
+                @step="stage.tell({ go: $event })" @close="done({ clear: true })" @posted="done({ hold: $event })" @waits="done({ clear: true })"
+              >
+                <details v-if="next && picked.length === 1" class="fold">
+                  <summary><ChevronRight :size="16" aria-hidden="true" />{{ t('change') }}</summary>
+                  <Pointed :picked="picked" :source="source" :changes="changes" :next="next" @change="change" />
+                </details>
+              </OnPage>
+            </template>
+          </Stage>
+        </div>
+        <Bar v-if="picking" class="under" :board="board" :lost="lost" :own="chat" :folder="folder" @stop="picking = false" @open="stage.tell({ open: $event })" />
       </div>
       <aside v-if="checking" :aria-label="t('findings')">
         <header>
@@ -199,13 +201,6 @@ hearKeys(root, (event) => {
   padding: 0 var(--space-12);
   overflow: auto hidden;
   scrollbar-width: none;
-  box-shadow: inset 0 calc(-1 * var(--border-thin)) 0 var(--color-border);
-}
-
-@media (forced-colors: active) {
-  .bar {
-    border-bottom: var(--border-thin) solid;
-  }
 }
 
 .bar [role='group'] {
@@ -236,13 +231,26 @@ hearKeys(root, (event) => {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   min-height: 0;
+  margin-inline: var(--space-16);
+}
+
+.open > .page {
+  margin-inline-end: 0;
+}
+
+.paper:last-child {
+  margin-block-end: var(--space-16);
+}
+
+.page > .under {
+  border: 0;
+  box-shadow: none;
 }
 
 aside {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   min-height: 0;
-  border-inline-start: var(--border-thin) solid var(--color-border);
 }
 
 header {
@@ -271,9 +279,12 @@ header {
     grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
   }
 
-  aside {
-    border-inline-start: 0;
-    border-top: var(--border-thin) solid var(--color-border);
+  .open > .page {
+    margin-inline-end: var(--space-16);
+  }
+
+  .open .paper {
+    margin-block-end: 0;
   }
 }
 

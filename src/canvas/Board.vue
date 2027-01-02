@@ -301,7 +301,7 @@ onMounted(() => {
         <div ref="paper" class="paper">
           <Banner v-if="failed" class="message" tone="danger" :text="t('noPictures', { why: failed })" />
           <CanvasRoot :show-rulers="false" @ready="ready" @failed="(error) => (failed = error?.message ?? String(error))">
-            <CanvasSurface class="surface" data-keyboard tabindex="0" :class="{ quiet: pointed }" :aria-label="t('surface')" :inert="session.past || null"
+            <CanvasSurface class="surface" data-keyboard tabindex="0" :class="pointed ? 'quiet' : 'fills'" :aria-label="t('surface')" :inert="session.past || null"
               @pointerdown="pointed = true, comments?.down($event)" @pointermove="comments?.move($event)" @pointerup="comments?.up($event)" @blur="pointed = false" />
           </CanvasRoot>
           <p v-if="state.sceneVersion >= 0 && !editor.graph.getNode(state.currentPageId)?.childIds.length" class="hint muted">{{ t('noLayers') }}</p>
@@ -364,7 +364,6 @@ onMounted(() => {
   gap: var(--space-4);
   padding: var(--space-4) var(--space-8);
   overflow-x: auto;
-  border-bottom: var(--border-thin) solid var(--color-border);
 }
 
 .tools hr {
@@ -404,19 +403,24 @@ onMounted(() => {
 
 .first {
   width: 208px;
-  border-inline-end: var(--border-thin) solid var(--color-border);
 }
 
 .last {
   width: 240px;
-  border-inline-start: var(--border-thin) solid var(--color-border);
 }
 
 .paper {
-  position: relative;
   flex: 1;
   min-width: 0;
-  overflow: hidden;
+  margin: 0 var(--space-16) var(--space-16);
+}
+
+.first + .paper {
+  margin-inline-start: 0;
+}
+
+.paper:has(+ .last) {
+  margin-inline-end: 0;
 }
 
 .surface {
@@ -424,10 +428,6 @@ onMounted(() => {
   inset: 0;
   width: 100%;
   height: 100%;
-}
-
-.surface:focus-visible {
-  outline-offset: -2px;
 }
 
 .surface.quiet {
@@ -477,10 +477,17 @@ onMounted(() => {
 }
 
 @container (width < 840px) {
+  .work > .paper {
+    margin-inline: var(--space-16);
+  }
+
+  /* It lies on the sheet then, with the same edge. */
   .list {
     position: absolute;
-    inset-block: 0;
+    inset-block: 0 var(--space-16);
     z-index: 1;
+    border: var(--border-thin) solid var(--color-border);
+    border-radius: var(--radius-12);
     /* Its end can be scrolled out from under the bar of the chosen layer. */
     padding-block-end: var(--space-64);
   }
@@ -490,11 +497,11 @@ onMounted(() => {
   }
 
   .first {
-    inset-inline-start: 0;
+    inset-inline-start: var(--space-16);
   }
 
   .last {
-    inset-inline-end: 0;
+    inset-inline-end: var(--space-16);
   }
 }
 </style>

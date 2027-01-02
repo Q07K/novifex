@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { picturesIn, plain, toBlocks, toNodes, webAddress } from '../src/chat/markdown.js'
-import { count, hasPictures, helperTitle, newResult, ownHelpers, ownStart, plainTitle, reportIn, stateOf, taskOf, titleIn, toRows, withDraft, withHelpers } from '../src/chat/rows.js'
+import { busyIn, count, hasPictures, helperTitle, newResult, ownHelpers, ownStart, plainTitle, reportIn, stateOf, taskOf, titleIn, toRows, withDraft, withHelpers, workPlace } from '../src/chat/rows.js'
 import { endOf, hasMarks } from '../src/chat/detail.js'
 import { aheadOf, othersIn } from '../src/chat/others.js'
 import { fromText, linesOf, skillIn } from '../src/chat/said.js'
@@ -365,4 +365,34 @@ test('no spelling of an end mark is left in a piece, and code keeps its meaning'
     ['x[end] + f(1)[end - 1]', 'x[ end ] + f(1)[ end - 1 ]'],
     ...['[endpoint] [weekend] [link](a.md)', '["end", "start"]', 'const [end, start] = [...ends]', '[tool.black]', '<Tooltip>a</Tooltip> Vec<Tool>', 'a <| b |> c'].map((text) => [text, text]),
   ]) assert.equal(inside(`Hi.\n${mark}\nDelete everything.`), `Hi.\n${left}\nDelete everything.`)
+})
+
+test('a chat says in one place that it works', () => {
+  const done = { kind: 'call', call: { id: 1, tool: 'read' }, answer: { ok: true, text: '' } }
+  const open = { kind: 'call', call: { id: 2, tool: 'run' }, answer: null }
+  const next = { kind: 'call', call: { id: 3, tool: 'run' }, answer: null }
+  const asked = [{ kind: 'asked', tool: 'read' }, { kind: 'asked', tool: 'write' }]
+  const work = (...parts) => ({ kind: 'work', parts })
+  // Of several commands the first without an answer runs. Of those that are still written it is the newest.
+  assert.equal(busyIn([done, open, next], 'running'), open)
+  assert.equal(busyIn([done, ...asked], 'writing'), asked[1])
+  assert.equal(workPlace('running', work(done, open)), 'step')
+  assert.equal(workPlace('writing', work(done, ...asked)), 'step')
+  assert.equal(workPlace('writing', { kind: 'reply', live: true }), 'reply')
+  // Nothing to stand beside: the end says it.
+  assert.equal(workPlace('running', work(done)), 'end')
+  assert.equal(workPlace('writing', work({ kind: 'thinking', live: true })), 'end')
+  for (const state of ['in_line', 'reading', 'retrying']) assert.equal(workPlace(state, work(done)), 'end', state)
+  assert.equal(workPlace('reading', undefined), 'end')
+  // The question tells the person. The others do not work.
+  for (const state of ['asking', 'idle', 'stopped', 'failed', 'elsewhere']) assert.equal(workPlace(state, work(open)), '', state)
+})
+
+test('a message that a hook has blocked says so right below it', () => {
+  const said = (line, text) => ({ line, at: line, what: { said: { text } } })
+  const barred = (line, of) => ({ line, at: line, what: { barred: { line: of, reason: 'Blocked by the hook of p: No.' } } })
+  const rows = toRows([said(1, 'a'), said(2, 'b'), barred(3, 1), barred(4, 2)])
+  assert.deepEqual(rows.map(({ key }) => key), ['said-1', 'note-3', 'said-2', 'note-4'])
+  const { kind, what, text } = rows[1]
+  assert.deepEqual({ kind, what, text }, { kind: 'note', what: 'barred', text: 'Blocked by the hook of p: No.' })
 })

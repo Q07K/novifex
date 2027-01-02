@@ -9,10 +9,13 @@ mod state;
 mod tools;
 
 pub use live::Live;
+pub use plugin::json;
+pub use tools::inner;
 
 use crate::desk::Inner;
 use crate::exec::Folder;
 use crate::guest;
+use crate::hooks::{Hook, Run, Why};
 use crate::tools::Does;
 use novifex_model::Stop;
 use novifex_rules::context::weigh;
@@ -52,8 +55,8 @@ pub fn order(desk: &Arc<Inner>, command: Command) -> Result<Answer, String> {
             state::change(home, |state| {
                 forget(state, &name);
                 let added = state::Added {
-                    on: false,
                     source: source.into(),
+                    ..Default::default()
                 };
                 state.plugins.insert(name.clone(), added);
                 Ok(())
@@ -65,6 +68,8 @@ pub fn order(desk: &Arc<Inner>, command: Command) -> Result<Answer, String> {
             end_servers(desk, &name);
             plugin::remove(home, &name)
                 .map_err(|why| format!("The plugin cannot be removed: {why}"))?;
+            // Without the plugin, nobody knows what it is. A program of it may still hold a file.
+            let _ = std::fs::remove_dir_all(crate::hooks::data(home, &name));
             state::change(home, |state| {
                 forget(state, &name);
                 Ok(())
@@ -155,6 +160,74 @@ pub fn servers(home: &Path, state: &State) -> Vec<wire::Mcp> {
         .collect()
 }
 
+/// The hooks that may run now.
+pub fn hooks_on(home: &Path) -> Vec<Hook> {
+    hooks(home, &state::load(home).unwrap_or_default()).0
+}
+
+/// The hooks that may run, and the plugins whose hooks wait for another yes.
+fn hooks(home: &Path, state: &State) -> (Vec<Hook>, Vec<String>) {
+    let (mut run, mut wait) = (Vec::new(), Vec::new());
+    for plugin in plugin::all(home) {
+        match state.plugins.get(&plugin.name).map(|a| a.hooks(&plugin)) {
+            Some(Hooks::Run) => run.extend(plugin.hooks.hooks),
+            Some(Hooks::Wait) => wait.push(plugin.name),
+            _ => {}
+        }
+    }
+    (run, wait)
+}
+
+enum Hooks {
+    Off,
+    Run,
+    Wait,
+}
+
+impl state::Added {
+    fn hooks(&self, plugin: &plugin::Plugin) -> Hooks {
+        let found = &plugin.hooks;
+        if !self.on || self.hooks_off || found.hooks.is_empty() {
+            Hooks::Off
+        } else if self.hooks_seen == found.seen() {
+            Hooks::Run
+        } else {
+            Hooks::Wait
+        }
+    }
+}
+
+fn hooks_of(plugin: &plugin::Plugin) -> Vec<wire::Hook> {
+    let hooks = plugin.hooks.hooks.iter().map(|hook| wire::Hook {
+        on: hook.on.name().into(),
+        matcher: hook.matcher.clone(),
+        command: match &hook.run {
+            Run::Line { command, .. } => command.clone(),
+            Run::Program { command, args } => format!("{command} {}", args.join(" ")),
+        },
+        wakes: hook.later == crate::hooks::Later::Wake,
+        unused: None,
+    });
+    let unused = plugin.hooks.unused.iter().map(|unused| wire::Hook {
+        on: unused.on.clone(),
+        matcher: String::new(),
+        command: unused.what.clone(),
+        wakes: false,
+        unused: Some(
+            match unused.why {
+                Why::Event => "event",
+                Why::Kind => "kind",
+                Why::Matcher => "matcher",
+                Why::If => "if",
+                Why::Modules => "modules",
+                Why::Skill => "skill",
+            }
+            .into(),
+        ),
+    });
+    hooks.chain(unused).collect()
+}
+
 /// What the person sees of a server before they allow it. A changed command has to be allowed again.
 fn seen(server: &McpServer, from: &str) -> String {
     let server = if from == "person" {
@@ -200,10 +273,15 @@ fn list(desk: &Arc<Inner>, folder: &str) -> Result<Answer, String> {
     });
     let plugins = plugin::all(home).into_iter().map(|plugin| {
         let added = state.plugins.get(&plugin.name).cloned().unwrap_or_default();
+        let hooks = hooks_of(&plugin);
+        let hooks_wait = matches!(added.hooks(&plugin), Hooks::Wait);
         wire::Plugin {
             version: plugin.version,
             about: plugin.about,
             on: added.on,
+            hooks,
+            hooks_on: added.on && !added.hooks_off,
+            hooks_wait,
             skills: plugin.skills.len() as u32,
             mcp: plugin.servers.len() as u32,
             source: added.source,
@@ -271,7 +349,14 @@ fn turn(desk: &Arc<Inner>, kind: &str, name: &str, on: bool, folder: &str) -> Re
             let plugin = plugin::all(home).into_iter().find(|p| p.name == name);
             let plugin = plugin.ok_or("There is no such plugin.")?;
             state::change(home, |state| {
-                state.plugins.entry(name.into()).or_default().on = on;
+                let added = state.plugins.entry(name.into()).or_default();
+                added.on = on;
+                added.hooks_off = false;
+                added.hooks_seen = if on {
+                    plugin.hooks.seen()
+                } else {
+                    String::new()
+                };
                 for server in &plugin.servers {
                     let choice = state.servers.entry(server.name.clone()).or_default();
                     choice.on = None;
@@ -287,6 +372,19 @@ fn turn(desk: &Arc<Inner>, kind: &str, name: &str, on: bool, folder: &str) -> Re
                 end_servers(desk, name);
             }
             Ok(())
+        }
+        "hooks" => {
+            let plugin = plugin::all(home).into_iter().find(|p| p.name == name);
+            let plugin = plugin.ok_or("There is no such plugin.")?;
+            state::change(home, |state| {
+                let added = state.plugins.get_mut(name).filter(|a| a.on);
+                let added = added.ok_or("Turn on its plugin first.")?;
+                added.hooks_off = !on;
+                if on {
+                    added.hooks_seen = plugin.hooks.seen();
+                }
+                Ok(())
+            })
         }
         "mcp" => {
             state::change(home, |state| {
@@ -376,17 +474,60 @@ pub fn tell_changed(desk: &Inner, folder: &Path) {
     }
 }
 
+/// Tells of hooks that the person believes to be on.
+pub fn tell_waiting(desk: &Inner) {
+    let state = state::load(&desk.home).unwrap_or_default();
+    let (_, names) = hooks(&desk.home, &state);
+    if !names.is_empty() {
+        let text = format!(
+            "The hooks of these plugins wait for your permission, so they do not run: {}. You find them under Extensions.",
+            names.join(", ")
+        );
+        (desk.tell)(Event::Notice { text });
+    }
+}
+
+/// A skill that a message names.
+pub struct Meant {
+    pub name: String,
+    /// What the person wrote after the name.
+    pub task: String,
+    /// Where it comes from, as hooks hear it.
+    pub source: &'static str,
+}
+
+/// The skill that is on and that a message starts with.
+pub fn meant(desk: &Inner, folder: &Path, text: &str) -> Option<Meant> {
+    let (skill, _, task) = named(desk, folder, text).filter(|(skill, ..)| skill.on)?;
+    Some(Meant {
+        name: skill.name,
+        task: task.into(),
+        source: match skill.from.as_str() {
+            "app" => "builtin",
+            "person" => "userSettings",
+            "project" => "projectSettings",
+            _ => "plugin",
+        },
+    })
+}
+
+/// The skill that a message starts with, what the person called it, and the rest of the message.
+fn named<'a>(desk: &Inner, folder: &Path, text: &'a str) -> Option<(Skill, &'a str, &'a str)> {
+    let text = text.trim_start().strip_prefix('/')?;
+    let (called, task) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
+    let state = state::load(&desk.home).unwrap_or_default();
+    let skills = skills(&desk.home, Some(folder), &state);
+    let skill = skill::named(&skills, called).filter(|_| !called.is_empty())?;
+    Some((skill.clone(), called, task.trim()))
+}
+
 /// The instructions of the skill a message starts with, for example "/deploy the login page". `guest` is the program
 /// that works on the chat. What is meant for that one is no skill.
 pub fn chosen(desk: &Inner, folder: &Path, guest: Option<&str>, text: &str) -> Option<String> {
     if guest.is_some_and(|guest| guest::meant(guest, text).is_some()) {
         return None;
     }
-    let text = text.trim_start().strip_prefix('/')?;
-    let (called, task) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
-    let state = state::load(&desk.home).unwrap_or_default();
-    let skills = skills(&desk.home, Some(folder), &state);
-    let skill = skill::named(&skills, called).filter(|_| !called.is_empty())?;
+    let (skill, called, task) = named(desk, folder, text)?;
     // The app has commands with these names. Whoever sends one as text does not mean a skill that is off.
     if !skill.on && ["review", "explore"].contains(&called.to_lowercase().as_str()) {
         return None;
@@ -396,7 +537,7 @@ pub fn chosen(desk: &Inner, folder: &Path, guest: Option<&str>, text: &str) -> O
         format!(
             "[The user started this message with /{name}. That is the name of a skill ({origin}). Follow its instructions. \
              What the user wrote after the name is the task.]\n{}",
-            skill.instructions(task.trim())
+            skill.instructions(task)
         )
     } else {
         let why = if skill.text.is_empty() {

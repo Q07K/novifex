@@ -17,6 +17,7 @@ import { sizeText } from './kinds.js'
 import { asRange, findLines, linesOf } from './lines.js'
 import Page from './Page.vue'
 import Picture from './Picture.vue'
+import Player from './Player.vue'
 import { t } from './texts.js'
 import { fullPath, nameOf } from './tree.js'
 
@@ -28,6 +29,8 @@ const props = defineProps({
   kind: { type: String, required: true },
   /** An SVG that is only shown as text, because drawing it would block the app. */
   heavy: Boolean,
+  /** It lies on a sheet of its own, beside the tree. */
+  paper: Boolean,
   /** Show the text of what could be drawn. */
   source: Boolean,
   wrap: Boolean,
@@ -80,10 +83,13 @@ defineExpose({ find: () => code.value?.find(), findNext: (by) => code.value?.fin
       <Banner v-if="heavy" tone="warning" :text="t('heavySvg')" />
       <Banner v-if="content.what.text?.cut" tone="info" :text="`${t('cut')} (${sizeText(content.size)})`"><Button v-if="inApp" size="small" @click="outside">{{ t('explorer') }}</Button></Banner>
     </div>
-    <Code v-if="isCode" ref="code" :key="content.path" v-model:writing="writing" :path="content.path" :place="keyOf(folder, content.path)" :text="text" :wrap="wrap" :goal="goal" :comments="comments" @add="add" @drop="drop" />
-    <Picture v-else-if="kind === 'picture'" :url="pictureUrl(content)" :path="content.path" :size="content.size" />
-    <Picture v-else-if="kind === 'svg'" :url="svgUrl(text)" :svg="text" :path="content.path" :size="content.size" />
-    <Page v-else-if="kind === 'markdown' || kind === 'html'" :key="content.path" :folder="folder" :path="content.path" :text="text" :kind="kind" @show="(path) => emit('show', path)" />
+    <div v-if="isCode || ['picture', 'media', 'svg', 'markdown', 'html'].includes(kind)" class="content" :class="{ paper }">
+      <Code v-if="isCode" ref="code" :key="content.path" v-model:writing="writing" :path="content.path" :place="keyOf(folder, content.path)" :text="text" :wrap="wrap" :goal="goal" :comments="comments" @add="add" @drop="drop" />
+      <Picture v-else-if="kind === 'picture'" :url="pictureUrl(content)" :path="content.path" :size="content.size" />
+      <Player v-else-if="kind === 'media'" :folder="folder" :content="content"><Button v-if="inApp" :icon="FolderOpen" @click="outside">{{ t('explorer') }}</Button></Player>
+      <Picture v-else-if="kind === 'svg'" :url="svgUrl(text)" :svg="text" :path="content.path" :size="content.size" />
+      <Page v-else :key="content.path" :folder="folder" :path="content.path" :text="text" :kind="kind" @show="(path) => emit('show', path)" />
+    </div>
     <Empty v-else-if="kind === 'design'" :icon="PenTool" :title="t('design')" :text="t('designText')"><Button :icon="PenTool" @click="openIn('canvas')">{{ t('openCanvas') }}</Button></Empty>
     <Empty v-else :icon="gone ? FileX : FileQuestionMark" :title="t('other')" :text="`${nameOf(content.path)} · ${sizeText(content.size)}`"><Button v-if="inApp" :icon="FolderOpen" @click="outside">{{ t('explorer') }}</Button></Empty>
     <div v-if="comments.length" class="collected" role="status">
@@ -104,7 +110,26 @@ defineExpose({ find: () => code.value?.find(), findNext: (by) => code.value?.fin
 }
 
 .words > * {
-  margin: var(--space-8);
+  margin: var(--space-8) var(--space-16) var(--space-8) var(--start);
+}
+
+.content {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-height: 0;
+}
+
+.paper {
+  margin: 0 var(--space-16) var(--space-16) var(--start);
+}
+
+/* What stands under the sheet starts where it does. */
+.paper:has(+ .collected) {
+  margin-block-end: 0;
+}
+
+.paper + .collected {
+  margin-inline: var(--start) var(--space-16);
 }
 
 .shown > :nth-child(2) {
@@ -118,6 +143,9 @@ defineExpose({ find: () => code.value?.find(), findNext: (by) => code.value?.fin
   gap: var(--space-8);
   min-height: var(--control-large);
   padding: 0 var(--space-8) 0 var(--space-16);
+}
+
+.content:not(.paper) + .collected {
   box-shadow: inset 0 var(--border-thin) 0 var(--color-border);
 }
 

@@ -73,7 +73,7 @@ test('every part that the engine knows has a place, a name and words what it is 
 
 test('every tool and every reminder has a name, and a made-up tool keeps its own', () => {
   const engine = globSync('engine/src/**/*.rs', { cwd: root }).map(source).join('\n')
-  const tools = [...engine.matchAll(/ name: "(\w+)"\.into\(\),\s+description|Nudge::\w+ => "(\w+)"/gm)].map(([, tool, nudge]) => tool ?? nudge)
+  const tools = [...engine.matchAll(/ name: "(\w+)"\.into\(\),\s+description|Nudge::\w+ => "(\w+)"|Purpose::Reminders, "(\w+)"/gm)].map(([, tool, nudge, other]) => tool ?? nudge ?? other)
   assert.ok(tools.length > 20)
   for (const names of Object.values(PIECES)) assert.deepEqual(tools.filter((name) => !names[name]), [])
   assert.deepEqual(Object.keys(PIECES.en), Object.keys(PIECES.ko))

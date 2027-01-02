@@ -78,7 +78,10 @@ pub fn run(arguments: impl Iterator<Item = String>) -> ExitCode {
     match begin(&desk, &options) {
         Ok(chat) => {
             let mut out = std::io::stdout();
-            follow(&desk, &chat, &events, options.json, &mut out)
+            let code = follow(&desk, &chat, &events, options.json, &mut out);
+            // Some hooks go on after the work, and nobody would hear them any more.
+            desk.close();
+            code
         }
         Err(why) => {
             eprintln!("{why}");

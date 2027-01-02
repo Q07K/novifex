@@ -3,6 +3,7 @@
 //! order in which it happened, and a view holds exactly what was told before it.
 
 use crate::coming::Reading;
+use crate::hooks::MOST_WAKES;
 use crate::pictures::{from_wire, to_wire};
 use crate::store::{Lock, Saved, Store, at_rest};
 use crate::{clock, locked, show};
@@ -41,7 +42,38 @@ pub struct Room {
     stop: Mutex<Stop>,
 }
 
+/// How the work on a chat begins.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Begins {
+    New,
+    /// It has what was said in another chat.
+    Copy,
+    /// This program has opened it from its file.
+    Again,
+}
+
+/// What became of the words of a hook that nobody waited for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Post {
+    /// They wait for the next request.
+    Kept,
+    /// The chat rests and has to begin for them.
+    Wake,
+    /// They would have to, but hooks have done that too often.
+    TooOften,
+}
+
 struct Now {
+    /// What hooks that nobody waited for have said since the last request.
+    mail: Vec<Line>,
+    /// The same, but the model has to answer it.
+    wakes: Vec<Line>,
+    /// How many of these came since the last message of the person.
+    woken: usize,
+    /// Until its first work here.
+    begins: Option<Begins>,
+    /// What the person was told next to the chat and does not need to hear again.
+    heard_of: HashSet<String>,
     saved: Saved,
     /// How large the file was when `follow` last looked.
     size: u64,
@@ -101,6 +133,12 @@ pub fn said(message: Queued) -> Line {
     }
 }
 
+/// Whether the record has more for the person to see than when it had `seen` lines.
+fn grew(now: &Now, seen: usize) -> bool {
+    let mut lines = now.saved.chat.lines().iter().skip(seen);
+    lines.any(|line| show::item(0, 0, line).is_some())
+}
+
 impl Room {
     pub fn new(
         id: String,
@@ -111,6 +149,11 @@ impl Room {
         tell: Tell,
     ) -> Self {
         let now = Now {
+            mail: Vec::new(),
+            wakes: Vec::new(),
+            woken: 0,
+            begins: Some(Begins::Again),
+            heard_of: HashSet::new(),
             meter: show::meter(&saved.chat),
             saved,
             size: 0,
@@ -185,6 +228,20 @@ impl Room {
         self.now().saved.at.clone()
     }
 
+    /// How its work begins. Only for the first one who asks.
+    pub fn begins(&self) -> Option<Begins> {
+        self.now().begins.take()
+    }
+
+    pub fn set_begins(&self, begins: Begins) {
+        self.now().begins = Some(begins);
+    }
+
+    /// Whether the person has not been told this yet. They are then.
+    pub fn is_news(&self, text: &str) -> bool {
+        self.now().heard_of.insert(text.into())
+    }
+
     pub fn mode(&self) -> Mode {
         self.now().mode
     }
@@ -203,9 +260,16 @@ impl Room {
 
     /// Whether the person has missed something since the record had `seen` lines. A new name or model does not count.
     pub fn grew_since(&self, seen: usize) -> bool {
+        grew(&self.now(), seen)
+    }
+
+    /// Tells what the person may want to say next, unless the chat has gone on since the record had `seen` lines.
+    pub fn suggest(&self, seen: usize, text: String) {
         let now = self.now();
-        let mut lines = now.saved.chat.lines().iter().skip(seen);
-        lines.any(|line| show::item(0, 0, line).is_some())
+        if now.lock.is_none() && !grew(&now, seen) {
+            let chat = self.id.clone();
+            self.tell(&now, Event::Suggestion { chat, text });
+        }
     }
 
     pub fn set_mode(&self, mode: Mode) {
@@ -248,6 +312,9 @@ impl Room {
         }
         if matches!(&line, Line::Answered { call, .. } if todo_call(&now.saved.chat, *call)) {
             self.tell_todo(now);
+        }
+        if matches!(line, Line::Said { .. }) {
+            now.woken = 0;
         }
         if let Line::Said { .. } = &line
             && let Some(n) = now.taken.iter().position(|q| said(q.clone()) == line)
@@ -432,11 +499,34 @@ impl Room {
     /// Ends the work, unless a message arrived in the meantime.
     pub fn finish(&self) -> bool {
         let mut now = self.now();
-        let done = now.queue.is_empty();
+        let done = now.queue.is_empty() && now.wakes.is_empty();
         if done {
             self.rest(&mut now, State::Idle);
         }
         done
+    }
+
+    /// Takes what a hook has said that nobody waited for.
+    pub fn post(&self, line: Line, wakes: bool) -> Post {
+        let mut now = self.now();
+        let works = now.lock.is_some();
+        // The person has stopped a chat for a reason, and one that failed would fail again.
+        let can = wakes && (works || now.state == State::Idle);
+        if !can || now.woken >= MOST_WAKES {
+            now.mail.push(line);
+            return if can { Post::TooOften } else { Post::Kept };
+        }
+        now.woken += 1;
+        now.wakes.push(line);
+        if works { Post::Kept } else { Post::Wake }
+    }
+
+    pub fn take_wakes(&self) -> Vec<Line> {
+        std::mem::take(&mut self.now().wakes)
+    }
+
+    pub fn take_mail(&self) -> Vec<Line> {
+        std::mem::take(&mut self.now().mail)
     }
 
     /// Ends the work whatever is in the queue.

@@ -17,6 +17,10 @@ export const rememberPlace = (id, element) => places.set(id, element)
 /** Tabs that still load: { id, text }, with what was typed for them. The last one is to get the keyboard. */
 let waiting = []
 let isComposing = false
+/** No key was pressed since the mouse was used, or since the start. */
+let isPointing = true
+/** What got the keyboard without a ring. */
+let hushed = null
 
 /** What was typed so far belongs to this tab. An Enter was meant for a box that was not there yet, so it sends nothing. */
 function take(tab) {
@@ -43,9 +47,22 @@ function markedIn(view) {
   return marked?.querySelector('textarea:not(.note)') ?? marked
 }
 
+/** From the first key on, the ring shows where the keys go. */
+function pressed() {
+  isPointing = false
+  if (hushed && hushed === document.activeElement) {
+    // The browser decides about the ring only when something gets the keyboard.
+    hushed.blur()
+    hushed.focus({ preventScroll: true, focusVisible: true })
+  }
+  hushed = null
+}
+
+/** After a text box, the browser would draw the focus ring even if nobody pressed a key. */
 function focusIn(view, id) {
   for (const place of [places.get(id), markedIn(view), view]) {
-    place?.focus({ preventScroll: true })
+    if (place) hushed = isPointing && !place.matches('textarea, input, [contenteditable]') ? place : null
+    place?.focus({ preventScroll: true, ...(hushed && { focusVisible: false }) })
     if (view.contains(document.activeElement)) return
   }
 }
@@ -105,6 +122,8 @@ export function watchKeyboard(inUse) {
     }
     last = null
   }
+  document.addEventListener('pointerdown', () => ((isPointing = true), (hushed = null)), true)
+  document.addEventListener('keydown', pressed, true)
   document.addEventListener('focusin', ({ target }) => (last = target))
   document.addEventListener('focusout', ({ relatedTarget }) => relatedTarget || look())
   // While another program is in front, the browser tells nothing.

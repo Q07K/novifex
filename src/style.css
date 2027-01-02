@@ -331,6 +331,36 @@ dialog {
   white-space: nowrap;
 }
 
+/* What stands beside a list, a menu or a panel: one sheet with round corners. No line divides such a page. */
+.paper {
+  position: relative;
+  min-height: 0;
+  overflow: clip;
+  border-radius: var(--radius-12);
+}
+
+/* Its edge lies over what is on it, which would cover an edge or a focus ring of its own. */
+.paper::after {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border: var(--border-thin) solid var(--color-border);
+  border-radius: inherit;
+  content: '';
+  pointer-events: none;
+}
+
+.paper:focus-visible,
+.paper .fills:focus-visible {
+  outline: 0;
+}
+
+/* What fills the sheet shows its focus there. */
+.paper:focus-visible::after,
+.paper:has(.fills:focus-visible)::after {
+  border: var(--border-thick) solid var(--color-focus);
+}
+
 /* For screen readers only. */
 .unseen {
   position: absolute;

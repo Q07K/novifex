@@ -2,7 +2,8 @@
 
 use crate::drive::{End, Work};
 use crate::exec::{Folder, Shell, Writes};
-use crate::room::{Room, Tell, said};
+use crate::hooks::{self, Hooks};
+use crate::room::{Begins, Room, Tell, said};
 use crate::settings::{Pick, ServerSettings, Settings};
 use crate::store::{Store, resting};
 use crate::titles::Titles;
@@ -11,7 +12,7 @@ use crate::{
     browse, changes, check, clock, design, drafts, evaluate, extend, guest, locked, memory,
     opening, pictures, settings, show,
 };
-use novifex_model::{Probe, Server, Stop, probe};
+use novifex_model::{Kind as ServerKind, Probe, Server, Stop, probe};
 use novifex_rules::context::{self, Limits};
 use novifex_rules::policy::Mode;
 use novifex_rules::record::{About, Chat, GROUPS, Instruction, Kind, Line, Nudge, Parent, Picture};
@@ -34,8 +35,9 @@ const DAY: u64 = 24 * 60 * 60 * 1000;
 #[derive(Clone)]
 pub struct Desk(pub(crate) Arc<Inner>);
 
-/// When a server was asked about a model (address, name), the size of its context and whether it reads pictures.
-type Windows = HashMap<(String, String), (Instant, Option<u32>, Option<bool>)>;
+/// When a server was asked about a model (address, name), the size of its context, whether it reads pictures and what kind
+/// of server it is.
+type Windows = HashMap<(String, String), (Instant, Option<u32>, Option<bool>, ServerKind)>;
 
 pub struct Inner {
     pub home: PathBuf,
@@ -56,6 +58,7 @@ pub struct Inner {
     windows: Mutex<Windows>,
     pub titles: Titles,
     pub checks: check::Running,
+    pub behind: hooks::Behind,
 }
 
 /// The version from package.json, the only place where it is written down.
@@ -108,6 +111,7 @@ impl Desk {
             windows: Mutex::default(),
             titles: Titles::default(),
             checks: check::Running::default(),
+            behind: hooks::Behind::default(),
         }))
     }
 
@@ -162,6 +166,7 @@ impl Desk {
     /// Stops everything and waits until it is written down.
     pub fn close(&self) {
         self.0.titles.turn(false);
+        self.0.behind.end_all();
         let mut start = Instant::now();
         let mut since = start;
         let mut put_back = 0;
@@ -178,7 +183,7 @@ impl Desk {
             let is_ordered = !locked(&self.0.rows).is_empty();
             let mut rooms = self.0.open();
             rooms.retain(|room| room.busy());
-            if !is_ordered && rooms.is_empty() {
+            if !is_ordered && rooms.is_empty() && self.0.behind.is_empty() {
                 return;
             }
             rooms.iter().for_each(|room| room.stop());
@@ -527,6 +532,8 @@ impl Inner {
                 let _lock = self.store.must_lock(&chat)?;
                 self.store.bin(&chat)?;
                 evaluate::forget(self, &chat);
+                self.behind.end_chat(&chat);
+                hooks::forget(&self.home, &chat);
                 self.servers.end_chat(&chat);
                 self.rooms().remove(&chat);
                 drafts::bin(&self.home, &chat);
@@ -706,6 +713,10 @@ impl Inner {
     ) -> Result<Arc<Room>, String> {
         // In a copy this is the only line that says when it was made.
         let is_copy = chat.about().kind == Kind::Fork;
+        let begins = match chat.about().kind {
+            Kind::Fork | Kind::Side => Begins::Copy,
+            _ => Begins::New,
+        };
         if is_copy || chat.about().kind == Kind::Main && mode != self.usual_mode(&chat.about()) {
             chat.push(Line::Mode { mode })
                 .map_err(|e| format!("Internal error: {e}."))?;
@@ -725,6 +736,7 @@ impl Inner {
             Arc::clone(&self.store),
             Arc::clone(&self.tell),
         ));
+        room.set_begins(begins);
         self.rooms().insert(id, Arc::clone(&room));
         Ok(room)
     }
@@ -739,8 +751,9 @@ impl Inner {
     ) -> Result<Arc<Room>, String> {
         let source = self.fresh(from)?;
         let chat = source.chat();
+        let whole = chat.lines().len();
         let old = source.about();
-        let line = line.unwrap_or(chat.lines().len() - 1);
+        let line = line.unwrap_or(whole - 1);
         let about = About {
             kind,
             parent: Some(Parent {
@@ -751,9 +764,12 @@ impl Inner {
             folder: folder.unwrap_or(old.folder),
             ..old
         };
-        let (copy, lines) = chat
+        let (mut copy, lines) = chat
             .copy(line, about)
             .map_err(|e| format!("Internal error: {e}."))?;
+        if kind == Kind::Agent {
+            copy = hooks::checked(&self.home, copy);
+        }
         let mode = if matches!(kind, Kind::Side | Kind::Agent) {
             Mode::Look
         } else {
@@ -877,6 +893,12 @@ impl Inner {
         Ok(())
     }
 
+    /// Lets a chat that rests answer what a hook has said. If it cannot begin, or somebody else has just done that, the
+    /// words wait for the next request.
+    pub fn wake(self: &Arc<Self>, room: &Arc<Room>) {
+        let _ = self.go_on(room, |_| Ok(Vec::new()));
+    }
+
     fn begin(
         &self,
         room: &Room,
@@ -901,6 +923,7 @@ impl Inner {
     /// Works on a chat that was begun until it ends.
     fn work(self: &Arc<Self>, room: &Arc<Room>, stop: Stop) -> End {
         self.titles.make_way(&stop);
+        let ending = stop.clone();
         let end = caught(|| self.prepare_and_drive(room, stop)).unwrap_or_else(|why| {
             let reason = why.clone();
             // The person reads it in the chat or, if it cannot be written there, next to it.
@@ -908,15 +931,28 @@ impl Inner {
                 let name = show::name(&room.chat());
                 let text = format!("The work on \"{name}\" has ended: {why}");
                 (self.tell)(Event::Notice { text });
+            } else {
+                self.tell_hooks(room, &why, &ending);
             }
             End::Failed(why)
         });
         match &end {
-            End::Done => self.title_later(room),
+            End::Done => self.think_ahead(room),
             End::Stopped => room.end(State::Stopped),
             End::Failed(_) => room.end(State::Failed),
         }
         end
+    }
+
+    /// Of a failure that came before the chat had its model, or that is a mistake of ours.
+    fn tell_hooks(self: &Arc<Self>, room: &Arc<Room>, why: &str, stop: &Stop) {
+        let about = room.about();
+        if about.guest.is_none()
+            && let Ok(folder) = Folder::open(about.folder.as_ref())
+            && let Some(hooks) = Hooks::of(self, room, &folder)
+        {
+            hooks.failed("unknown", why, stop);
+        }
     }
 
     fn prepare_and_drive(self: &Arc<Self>, room: &Arc<Room>, stop: Stop) -> Result<End, String> {
@@ -983,6 +1019,7 @@ impl Inner {
             after_change: &after_change,
             skill: &skill,
             hand_over: &hand_over,
+            hooks: Hooks::of(self, room, &folder),
         };
         work.drive()
     }
@@ -1018,6 +1055,9 @@ impl Inner {
             let known = known.filter(|t| usable(&t.name)).collect();
             room.add(opening::head(folder, &self.shell, known, &notes, limits))?;
             extend::tell_changed(self, folder.root());
+            if about.kind != Kind::Agent {
+                extend::tell_waiting(self);
+            }
         }
         Ok(tools)
     }
@@ -1066,14 +1106,14 @@ impl Inner {
         let key = (server.address.clone(), server.model.clone());
         let known = locked(&self.windows).get(&key).copied();
         let (window, pictures) = match known {
-            Some((at, window, pictures)) if at.elapsed() < FRESH => (window, pictures),
+            Some((at, window, pictures, _)) if at.elapsed() < FRESH => (window, pictures),
             _ => {
                 let found = probe(server, stop).unwrap_or_default();
                 if found.window.is_some() {
                     self.learn(server, &found);
                 }
                 // Ollama tells only while the model is loaded. What it said before is better than a guess.
-                let (window, pictures) = known.map_or((None, None), |(_, w, p)| (w, p));
+                let (window, pictures) = known.map_or((None, None), |(_, w, p, _)| (w, p));
                 (found.window.or(window), found.pictures.or(pictures))
             }
         };
@@ -1083,8 +1123,16 @@ impl Inner {
 
     pub fn learn(&self, server: &Server, found: &Probe) {
         let key = (server.address.clone(), server.model.clone());
-        let known = (Instant::now(), found.window, found.pictures);
+        let known = (Instant::now(), found.window, found.pictures, found.kind);
         locked(&self.windows).insert(key, known);
+    }
+
+    /// Whether the server still knows what it has read of a chat after a request was stopped. Seen with vLLM. llama.cpp
+    /// goes on in another slot and reads the chat again. The others were not tried.
+    pub fn remembers(&self, server: &Server) -> bool {
+        let key = (server.address.clone(), server.model.clone());
+        let known = locked(&self.windows).get(&key).copied();
+        known.is_some_and(|(.., kind)| kind == ServerKind::Vllm)
     }
 
     /// A chat with an empty memory that does a piece of work for another chat. It can look but not change anything.
@@ -1098,7 +1146,7 @@ impl Inner {
         pick: Option<Pick>,
         stop: &Stop,
     ) -> Result<Arc<Room>, String> {
-        let chat = from.chat();
+        let chat = hooks::checked(&self.home, from.chat());
         let mut task = tools::helper::instruction(role, task, &context::asked(&chat))?;
         let own = chat.about();
         let settings = Settings::load(&self.home, own.folder.as_ref());
@@ -1140,7 +1188,7 @@ impl Inner {
             kind: Kind::Agent,
             parent: Some(Parent {
                 chat: from.id.clone(),
-                line: chat.lines().len() - 1,
+                line: from.chat().lines().len() - 1,
             }),
             ..own
         };
@@ -1207,4 +1255,4 @@ fn helper_title(role: &str, task: &str) -> Line {
 
 mod orders;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

@@ -173,6 +173,8 @@ const shown = computed(() => changes.value?.find((change) => change.path === pla
 const sum = (key) => changes.value.reduce((all, change) => all + change[key], 0)
 /** Without anything in it, there is no list beside the page. */
 const hasList = computed(() => changes.value.length + points.value.length + besides.value.aside.length > 0)
+/** The room for the list is kept while the files are compared, so nothing beside it moves then. */
+const listed = computed(() => (changes.value ? hasList.value : !problem.value))
 const parts = (path) => [path.slice(path.lastIndexOf('/') + 1), path.slice(0, path.lastIndexOf('/') + 1)]
 const isLost = (change) => change?.note === 'unkept'
 const isPicture = computed(() => ['large', 'binary'].includes(shown.value?.note) && /\.(png|jpe?g|gif|webp|avif|bmp|ico)$/i.test(shown.value.path))
@@ -369,7 +371,7 @@ function handed(helper) {
     </template>
 
     <GoOn v-if="card?.gone" class="gone" :card="card" />
-    <div v-else class="review">
+    <div v-else class="review" :class="{ listed }">
       <div class="messages">
         <Banner v-if="problem" tone="danger" :text="problem"><Button size="small" @click="load">{{ t('again') }}</Button></Banner>
         <Banner v-if="blocked" tone="warning" :text="t('busy')"><Button size="small" @click="stop">{{ t('stop') }}</Button></Banner>
@@ -401,7 +403,7 @@ function handed(helper) {
         </div>
 
         <Empty v-if="!changes.length" :icon="FileDiff" :title="t('empty')" :text="t('emptyText')" />
-        <section v-else-if="shown" ref="file" class="shown" :data-keyboard="message || isPicture ? '' : null" tabindex="-1" :aria-label="shown.path">
+        <section v-else-if="shown" ref="file" class="shown paper" :data-keyboard="message || isPicture ? '' : null" tabindex="-1" :aria-label="shown.path">
           <header>
             <h3 class="path"><bdi>{{ shown.path }}</bdi></h3>
             <Button kind="quiet" :icon="ChevronUp" :label="t('previous')" @click="go(-1)" />
@@ -414,7 +416,7 @@ function handed(helper) {
           <p v-if="shown.hunks.length && shown.note === 'ends'" class="about caption muted">{{ t('ends') }}</p>
           <p v-if="message" class="wait muted">{{ message }}</p>
           <Pictures v-else-if="isPicture" class="pictures" :chat="chat" :path="shown.path" :look="looks" />
-          <Diff v-else ref="diff" data-keyboard v-model:writing="place.writing[shown.path]" v-model:scroll="place.scroll" :change="shown" :comments="comments.filter(({ path }) => path === shown.path)" @add="add" @drop="drop" />
+          <Diff v-else ref="diff" class="fills" data-keyboard v-model:writing="place.writing[shown.path]" v-model:scroll="place.scroll" :change="shown" :comments="comments.filter(({ path }) => path === shown.path)" @add="add" @drop="drop" />
         </section>
       </div>
 
@@ -494,6 +496,8 @@ function handed(helper) {
 }
 
 .review {
+  /* What stands under the page starts where the page does. */
+  --start: var(--space-16);
   /* Its height is that of the pane, never that of the lines in it. */
   container-type: size;
   display: grid;
@@ -502,6 +506,10 @@ function handed(helper) {
   grid-template-columns: minmax(0, 1fr);
   height: 100%;
   overflow-y: auto;
+}
+
+.listed {
+  --start: 240px;
 }
 
 .gone {
@@ -520,6 +528,7 @@ function handed(helper) {
 
 .review > :deep(.check) {
   grid-row: 4;
+  margin-inline: var(--start) var(--space-16);
 }
 
 .messages:not(:empty) {
@@ -545,7 +554,6 @@ function handed(helper) {
 .side {
   padding: var(--space-8);
   overflow: auto;
-  border-inline-end: var(--border-thin) solid var(--color-border);
 }
 
 .aside {
@@ -561,11 +569,12 @@ function handed(helper) {
   flex: none;
 }
 
+/* The name of the file and its lines. */
 .shown {
   display: grid;
   grid-template-rows: auto auto auto minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
-  min-height: 0;
+  margin-inline-end: var(--space-16);
 }
 
 .shown > :deep(.diff),
@@ -580,7 +589,7 @@ function handed(helper) {
   gap: var(--space-8);
   min-height: 48px;
   padding: 0 var(--space-16);
-  box-shadow: inset 0 calc(-1 * var(--border-thin)) 0 var(--color-border);
+  background: var(--color-surface);
 }
 
 @media (forced-colors: active) {
@@ -634,14 +643,8 @@ function handed(helper) {
   align-items: center;
   gap: var(--space-8);
   min-height: var(--control-large);
-  padding: 0 var(--space-16);
-  box-shadow: inset 0 var(--border-thin) 0 var(--color-border);
-}
-
-@media (forced-colors: active) {
-  .collected {
-    border-block-start: var(--border-thin) solid;
-  }
+  margin-inline: var(--start) var(--space-16);
+  padding-inline-start: var(--space-16);
 }
 
 .collected .clip {
@@ -663,8 +666,14 @@ ul {
 
   .side {
     max-height: min(160px, 25cqh);
-    border-inline-end: 0;
-    border-block-end: var(--border-thin) solid var(--color-border);
+  }
+
+  .listed {
+    --start: var(--space-16);
+  }
+
+  .shown {
+    margin-inline-start: var(--space-16);
   }
 
   .side:has(details[open]) {

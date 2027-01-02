@@ -4,12 +4,20 @@ use crate::context::{
     Limits, Message, Next, SOON, asked, next, reading_room, request, size, soon_full, summary,
     weigh,
 };
-use crate::record::{About, Call, Chat, Instruction, Line, Nudge, Why};
+use crate::record::{About, Call, Chat, Instruction, Kind, Line, Nudge, Why};
 
 const FIRST: &str = "Make every button blue.";
 
 fn chat() -> Chat {
-    let mut c = Chat::new(Instruction::new(FIRST).unwrap(), About::default());
+    chat_of(Kind::Main)
+}
+
+fn chat_of(kind: Kind) -> Chat {
+    let about = About {
+        kind,
+        ..About::default()
+    };
+    let mut c = Chat::new(Instruction::new(FIRST).unwrap(), about);
     c.push(Line::Head {
         system: "You are a test.".into(),
         tools: vec![],
@@ -100,6 +108,32 @@ fn the_last_look_is_at_the_newest_wish() {
     // A helper that looks at the work has to know it as well.
     let about = asked(&c);
     assert!(about.starts_with("Red is better.") && about.ends_with(FIRST));
+}
+
+/// A long answer came twice, nearly the same, because the model was only told to write a final answer.
+#[test]
+fn the_last_look_does_not_ask_for_an_answer_that_was_read() {
+    for (kind, read) in [
+        (Kind::Main, true),
+        (Kind::Fork, true),
+        // Only the last reply of these is passed on or scored.
+        (Kind::Agent, false),
+        (Kind::Test, false),
+    ] {
+        let mut c = chat_of(kind);
+        for _ in 0..8 {
+            work(&mut c, "edit", "{}", "ok");
+        }
+        done(&mut c);
+        for forgot in [false, true] {
+            if forgot {
+                c.push(Line::Cleared { calls: vec![1] }).unwrap();
+            }
+            let told = last_look(&c);
+            assert_eq!(told.contains("do not write it again"), read, "{told}");
+            assert_eq!(told.contains("complete final answer"), !read, "{told}");
+        }
+    }
 }
 
 /// Pieces such as a file stand before the words of the person, or after the name of a skill.

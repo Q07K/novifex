@@ -5,9 +5,11 @@ use crate::desk::Inner;
 use crate::exec::{Folder, Place, with_slashes};
 use novifex_model::base64;
 use novifex_wire::Answer;
-use novifex_wire::files::{Answer as Said, Command, Content, Entry, Hit, Known, Listing, What};
+use novifex_wire::files::{
+    Answer as Said, Command, Content, Entry, Hit, Known, Listing, Piece, What,
+};
 use std::fs::Metadata;
-use std::io::Read;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
@@ -18,6 +20,8 @@ const PATHS: usize = 300;
 /// The beginning of a long text is enough to see what it is.
 const TEXT: usize = 1 << 20;
 pub const PICTURE: u64 = 32 << 20;
+/// Of a film or a sound at once. Other answers wait behind it.
+const PIECE: u64 = 4 << 20;
 /// Larger files hold data, and nobody searches in those.
 const SEARCHED: u64 = 2 << 20;
 /// Characters of a line around a hit.
@@ -34,6 +38,7 @@ pub fn order(desk: &Inner, command: Command) -> Result<Answer, String> {
             Said::Listed(paths.map(|path| list(&folder, path)).collect())
         }
         Command::Read { folder, path } => Said::Content(read(&open(&folder)?, &path)?),
+        Command::Piece { folder, path, from } => Said::Piece(piece(&open(&folder)?, &path, from)?),
         Command::Find { folder, words } => Said::Found(find(&open(&folder)?, &words)),
         Command::Search { folder, text } => search(&open(&folder)?, &text)?,
         Command::Known { folder, paths } => {
@@ -146,13 +151,31 @@ fn read(folder: &Folder, path: &str) -> Result<Content, String> {
                 kind: kind.into(),
             }
         }
-        None => text(bytes),
+        None => match media(&bytes) {
+            Some(kind) => What::Media { kind: kind.into() },
+            None => text(bytes),
+        },
     };
     Ok(Content {
         size: about.len(),
         changed: time(&about),
         path: place.shown,
         what,
+    })
+}
+
+fn piece(folder: &Folder, path: &str, from: u64) -> Result<Piece, String> {
+    let place = inside(folder, path)?;
+    let failed = |why: std::io::Error| cannot(&place, &why);
+    let mut file = std::fs::File::open(&place.full).map_err(failed)?;
+    let about = file.metadata().map_err(failed)?;
+    file.seek(SeekFrom::Start(from)).map_err(failed)?;
+    let mut bytes = Vec::new();
+    file.take(PIECE).read_to_end(&mut bytes).map_err(failed)?;
+    Ok(Piece {
+        base64: base64(&bytes),
+        size: about.len(),
+        changed: time(&about),
     })
 }
 
@@ -181,6 +204,44 @@ fn picture(bytes: &[u8], size: u64) -> Option<&'static str> {
         () if at(4, b"ftypavif") || at(4, b"ftypavis") => "image/avif",
         () if at(0, b"\0\0\x01\0") => "image/x-icon",
         () if at(0, b"BM") && is_bitmap() => "image/bmp",
+        () => return None,
+    })
+}
+
+/// The kind of a film or a sound that a browser may be able to play, by how the file begins.
+fn media(bytes: &[u8]) -> Option<&'static str> {
+    let at = |from: usize, part: &[u8]| bytes.get(from..).is_some_and(|b| b.starts_with(part));
+    // Pictures of the HEIF family begin like a film.
+    let is_picture = || {
+        let brands: [&[u8]; 6] = [b"heic", b"heix", b"heim", b"heis", b"mif1", b"msf1"];
+        brands.iter().any(|brand| at(8, brand))
+    };
+    // A sound without a header starts with the first frame. What follows these bits must be a rate that there is.
+    let frame =
+        |mask: u8, sign: u8| at(0, b"\xff") && bytes.get(1).is_some_and(|b| b & mask == sign);
+    let has_rate = || {
+        bytes
+            .get(2)
+            .is_some_and(|b| !matches!(b >> 4, 0 | 15) && b & 0x0c != 0x0c)
+    };
+    Some(match () {
+        () if at(4, b"ftypM4A") || at(4, b"ftypM4B") => "audio/mp4",
+        () if at(0, b"\0") && at(4, b"ftyp") && !is_picture() => "video/mp4",
+        // Matroska begins like this, too. The name of the kind stands near the start.
+        () if at(0, b"\x1a\x45\xdf\xa3") => {
+            let start = &bytes[..bytes.len().min(64)];
+            if start.windows(4).any(|part| part == b"webm") {
+                "video/webm"
+            } else {
+                "video/x-matroska"
+            }
+        }
+        () if at(0, b"ID3") && bytes.get(3).is_some_and(|b| (2..=4).contains(b)) => "audio/mpeg",
+        () if frame(0xe6, 0xe2) && has_rate() => "audio/mpeg",
+        () if frame(0xf6, 0xf0) => "audio/aac",
+        () if at(0, b"RIFF") && at(8, b"WAVE") => "audio/wav",
+        () if at(0, b"OggS") => "audio/ogg",
+        () if at(0, b"fLaC") => "audio/flac",
         () => return None,
     })
 }
@@ -419,6 +480,73 @@ mod tests {
             panic!("a picture is not cut");
         };
         assert_eq!(base64.len(), large.len().div_ceil(3) * 4);
+    }
+
+    #[test]
+    fn a_film_and_a_sound_are_told_by_their_first_bytes() {
+        let ogg = b"OggS\0\x02";
+        for (start, kind) in [
+            (&b"\0\0\0\x20ftypisom\0\0\x02\0"[..], "video/mp4"),
+            (b"\0\0\0\x14ftypqt  \0\0\0\0", "video/mp4"),
+            (b"\0\0\0\x20ftypM4A \0\0\0\0", "audio/mp4"),
+            (b"\x1a\x45\xdf\xa3\x9f\x42\x82\x84webm", "video/webm"),
+            (b"\x1a\x45\xdf\xa3\x42\x82\x88matroska", "video/x-matroska"),
+            (b"ID3\x04\0\0", "audio/mpeg"),
+            (b"\xff\xfb\x90\x64", "audio/mpeg"),
+            (b"\xff\xf1\x50\x80", "audio/aac"),
+            (b"RIFF\x24\0\0\0WAVEfmt ", "audio/wav"),
+            (ogg, "audio/ogg"),
+            (b"fLaC\0\0", "audio/flac"),
+        ] {
+            assert_eq!(media(start), Some(kind), "{start:?}");
+        }
+        // A picture, a text about tags, UTF-16, a frame with a rate that there is not, and AVI, which nothing plays.
+        for start in [
+            &b"\0\0\0\x18ftypheic"[..],
+            b"ID3 tags are old",
+            b"\xff\xfea\0",
+            b"\xff\xfb\xf0\x64",
+            b"RIFF\x24\0\0\0AVI ",
+            b"\xff",
+            b"",
+        ] {
+            assert_eq!(media(start), None, "{start:?}");
+        }
+        let temp = Temp::new();
+        std::fs::write(temp.path().join("a.txt"), ogg).unwrap();
+        let kind = "audio/ogg".into();
+        assert_eq!(
+            read(&open(&temp), "a.txt").unwrap().what,
+            What::Media { kind }
+        );
+    }
+
+    #[test]
+    fn a_long_file_comes_in_pieces_and_none_from_outside() {
+        let (temp, other) = (Temp::new(), Temp::new());
+        let whole: Vec<u8> = (0..PIECE as usize + 5).map(|n| (n % 251) as u8).collect();
+        std::fs::write(temp.path().join("a.mp4"), &whole).unwrap();
+        let folder = open(&temp);
+        let get = |from| piece(&folder, "a.mp4", from).unwrap();
+        let (first, cut) = (get(0), PIECE as usize);
+        assert_eq!(first.size, whole.len() as u64);
+        assert_eq!(first.base64, base64(&whole[..cut]));
+        assert_eq!(get(PIECE).base64, base64(&whole[cut..]));
+        assert_eq!(
+            get(first.size),
+            Piece {
+                base64: String::new(),
+                ..first
+            }
+        );
+        other.write("secret.mp4", "secret");
+        let outside = other.path().join("secret.mp4").display().to_string();
+        assert!(piece(&folder, &outside, 0).unwrap_err().contains("outside"));
+        assert!(
+            piece(&folder, "no.mp4", 0)
+                .unwrap_err()
+                .contains("no no.mp4")
+        );
     }
 
     #[test]

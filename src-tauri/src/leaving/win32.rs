@@ -180,15 +180,15 @@ fn picture(page: &Canvas, Drawn { about, row, .. }: &Drawn) -> Result<Canvas, St
             pane,
             about.head,
             about.hold,
-            about.width,
-            about.height - about.bar,
+            about.width - 2 * about.around,
+            about.height - about.bar - about.around,
         );
         for (from, x, y) in parts {
             // SAFETY: both pictures live through the call, and a part outside of them stays as it is.
             unsafe {
                 BitBlt(
                     whole.dc,
-                    x,
+                    about.around + x,
                     about.bar + y,
                     from.width,
                     from.height,

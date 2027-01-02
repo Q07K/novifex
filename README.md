@@ -30,6 +30,16 @@ novifex run "Fix the failing test"
 novifex help
 ```
 
+## Plugins
+
+Novifex takes plugins made for Claude Code from a folder on your computer, under **Extensions**. It uses
+their skills, MCP servers and hooks. Hooks are programs that run by themselves at set times, such as
+before a tool runs. They follow the rules of Claude Code, so most work unchanged. Novifex does not use
+the commands and agents of a plugin. It shows which hooks it cannot run and why.
+
+**Hooks run with your rights**, also in chats that can only look. Novifex shows each command before you
+turn a plugin on, and asks again when the hooks have changed.
+
 ## Try the current build
 
 Every commit on `main` builds a Windows installer. Open the latest

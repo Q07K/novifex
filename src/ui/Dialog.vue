@@ -1,5 +1,6 @@
 <script setup>
 // <Dialog v-if="open" title="Delete this chat?" @close="open = false"> text <template #actions> buttons </template> </Dialog>
+// The slot "whole" replaces all that is inside, for a window that is no question. Its heading takes the `id`.
 import { onBeforeUnmount, onMounted, useId, useTemplateRef } from 'vue'
 
 defineProps({ title: { type: String, required: true }, wide: Boolean })
@@ -22,11 +23,13 @@ function round(event) {
 
 <template>
   <dialog ref="dialog" :class="{ wide }" :aria-labelledby="id" @cancel.prevent="emit('close')" @keydown.tab="round" @mousedown.self="emit('close')">
-    <div class="inside">
-      <h1 :id="id">{{ title }}</h1>
-      <div class="content"><slot /></div>
-      <div v-if="$slots.actions" class="actions"><slot name="actions" /></div>
-    </div>
+    <slot name="whole" :id="id">
+      <div class="inside">
+        <h1 :id="id">{{ title }}</h1>
+        <div class="content"><slot /></div>
+        <div v-if="$slots.actions" class="actions"><slot name="actions" /></div>
+      </div>
+    </slot>
   </dialog>
 </template>
 
